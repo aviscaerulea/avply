@@ -61,16 +61,18 @@ void ModelDownloader::start(const QUrl& url, const QString& destPath)
     m_reply = m_nam->get(req);
 
     connect(m_reply, &QNetworkReply::readyRead, this, [this]() {
+        // 200・206 以外（404・5xx 等）の本文はエラーページのため .part へ書かない。
+        // 書くと fail() が残す .part の先頭にエラー本文が入り、次回の Range 再開で壊れたモデルが
+        // 完成する。失敗の確定は finished 側の error() に任せる
+        const int status = m_reply->attribute(
+            QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status != 200 && status != 206) return;
         // サーバが Range を無視して全体を返したら（206 以外）先頭から書き直す。
         // 最初の受信時点で判定し、以後は追記を続ける
-        if (m_resumeFrom > 0) {
-            const int status = m_reply->attribute(
-                QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            if (status != 206) {
-                m_part->seek(0);
-                m_part->resize(0);
-                m_resumeFrom = 0;
-            }
+        if (m_resumeFrom > 0 && status != 206) {
+            m_part->seek(0);
+            m_part->resize(0);
+            m_resumeFrom = 0;
         }
         m_part->write(m_reply->readAll());
     });

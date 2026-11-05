@@ -10,7 +10,8 @@ class QFile;
 // モデルファイルのダウンロード（中断と再開に対応）
 // GUI thread 上で動く。受信は destPath + ".part" へ逐次書き、完了時に destPath へリネームする。
 // .part が残っていれば Range ヘッダで続きから取得する。サーバが Range を無視して 200 を返した
-// 場合は先頭から書き直す。中断（cancel）では .part を残し、次回の start が続きから再開する
+// 場合は先頭から書き直す。200・206 以外の応答の本文は .part へ書かない（エラーページで .part を
+// 汚さないため）。中断（cancel）では .part を残し、次回の start が続きから再開する
 class ModelDownloader : public QObject {
     Q_OBJECT
 public:
