@@ -62,7 +62,7 @@ void ModelDownloader::start(const QUrl& url, const QString& destPath)
 
     connect(m_reply, &QNetworkReply::readyRead, this, [this]() {
         // 200・206 以外（404・5xx 等）の本文はエラーページのため .part へ書かない。
-        // 書くと fail() が残す .part の先頭にエラー本文が入り、次回の Range 再開で壊れたモデルが
+        // 書くと fail() が残す .part にエラー本文が混ざり、次回の Range 再開で壊れたモデルが
         // 完成する。失敗の確定は finished 側の error() に任せる
         const int status = m_reply->attribute(
             QNetworkRequest::HttpStatusCodeAttribute).toInt();
