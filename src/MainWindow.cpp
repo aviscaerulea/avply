@@ -1837,8 +1837,14 @@ void MainWindow::startSubtitleTranscription()
 {
     stopSubtitleTranscription();
     if (!m_subtitleEnabled || !m_info.valid || isAudioOnly() || !m_info.hasAudio()) return;
-    // モデル取得中はここで見送る。取得完了のハンドラが改めて呼ぶ
-    if (!isFfmpegAvailable() || !QFile::exists(m_modelPath)) return;
+    // モデル取得中はここで見送る。取得完了のハンドラが改めて呼ぶ。
+    // ffmpeg が無い場合と、取得中でないのにモデルが無い場合（取得失敗、ロード失敗による削除、
+    // パス指定の実体不在の後にファイルを切り替えたとき）は ERR にする。黙って見送ると ON 表示のまま
+    // 字幕が出ず、次の S キーの OFF→ON まで再取得も始まらない。表示は呼び出し元が更新する
+    if (!isFfmpegAvailable() || !QFile::exists(m_modelPath)) {
+        m_subtitleFailed = !isFfmpegAvailable() || !m_modelDownloader->isRunning();
+        return;
+    }
 
     SubtitleTranscriber::Params p;
     p.ffmpegPath = m_ffmpegPath;
