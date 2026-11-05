@@ -78,7 +78,8 @@ bool SingleInstance::tryBecomePrimary()
     // エラーコードは直後に退避する（以降の処理による上書きを防ぐ防御）
     const DWORD err = GetLastError();
     if (!mutex) {
-        // 判定不能時は従来動作（パイプ接続成否のみ）へフォールバックする
+        // 判定不能時は転送を試みず primary として続行する（宣言コメントの契約どおり）。
+        // 既存 primary と二重起動になり得るが、起動不能にするよりは軽い副作用として許容する
         qWarning("SingleInstance: CreateMutexW failed (error=%lu)", err);
         return true;
     }
