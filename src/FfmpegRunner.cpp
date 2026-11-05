@@ -233,7 +233,7 @@ QProcess* generateWaveform(
 {
     // showwavespic フィルタで全長分の波形を PNG 出力する
     // scale=cbrt で小音量サンプルをさらに強調（会議録の小声を浮き上がらせる）、
-    // draw=full でサンプルを横幅一杯に引き伸ばす
+    // draw=full で各サンプルの画素を直接描く（既定の draw=scale は画素値をスケールして描く）
     const QString filterStr = QString(
         "[0:a]showwavespic=s=%1x%2:colors=#4080C0:scale=cbrt:draw=full")
         .arg(size.width()).arg(size.height());
