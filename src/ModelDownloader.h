@@ -52,8 +52,8 @@ private:
 
     // .part への書き込み失敗として終了する
     // 内容の整合を保証できない .part を削除し、finished(false, QFile のエラー文字列) を発火する。
-    // 呼び出し元を問わず reply も切り離す（受信中なら転送を中断し、完了処理の途中なら残りの
-    // 完了処理へ進ませない）
+    // 呼び出し元を問わず reply も切り離す（受信中なら転送を中断し、完了処理の途中なら reply を
+    // 解放して isRunning() を false に戻す）。完了処理の残りを止めるのは呼び出し元の return だ
     void failWrite();
 
     QNetworkAccessManager* m_nam  = nullptr;
