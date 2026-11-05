@@ -63,6 +63,7 @@ namespace Ffmpeg {
     bool checkAv1Nvenc(const QString& ffmpegPath);
 
     // ffmpeg パスから ffprobe パスを生成する（同一ディレクトリを想定）
+    // ffmpegPath が空なら空を返す（CWD 基準のパスを作って CWD の実行ファイルを起動しないため）
     QString ffprobePath(const QString& ffmpegPath);
 
     // 音声波形 PNG を非同期生成する

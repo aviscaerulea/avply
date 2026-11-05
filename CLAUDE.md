@@ -87,7 +87,7 @@ ctest は逐次実行する（`-j` 未指定）。その理由は `build-and-tes
 |--------|------|----------|
 | `test_OutputNamer` | `OutputNamer` | `_mod` シーケンス命名、衝突回避、Unicode パス、UUID フォールバック |
 | `test_Settings` | `Settings` | デフォルト値、setter/getter ラウンドトリップ |
-| `test_FfmpegRunner_path` | `Ffmpeg::ffprobePath` | ファイル名の ffprobe.exe への置換、空白を含むパス、相対パス絶対化 |
+| `test_FfmpegRunner_path` | `Ffmpeg::ffprobePath` | ファイル名の ffprobe.exe への置換、空白を含むパス、相対パス絶対化、空パスは空のまま |
 | `test_RangeSlider` | `RangeSlider` | ホイール・ホバー・ドラッグの各シグナル発火パターン |
 | `test_SeekPreview` | `SeekPreview` | `showAt` のジオメトリ算出（中央配置・端クランプ・上下フリップ） |
 | `test_SubtitleTrack` | `SubtitleTrack` | 再生位置からの検索、SRT の往復変換 |

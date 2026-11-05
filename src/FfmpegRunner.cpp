@@ -219,6 +219,10 @@ bool checkAv1Nvenc(const QString& ffmpegPath)
 
 QString ffprobePath(const QString& ffmpegPath)
 {
+    // 空のときは空を返す。QFileInfo("") の absoluteDir() は CWD になり、CWD（エクスプローラから
+    // 開くとメディアのフォルダ）に置かれた ffprobe.exe を起動してしまうためだ。
+    // 空のプログラム名は QProcess::start が FailedToStart にし、probeAsync の起動失敗経路で終わる
+    if (ffmpegPath.isEmpty()) return QString();
     const QFileInfo fi(ffmpegPath);
     return fi.absoluteDir().filePath("ffprobe.exe");
 }

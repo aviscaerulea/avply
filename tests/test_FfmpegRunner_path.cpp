@@ -1,5 +1,5 @@
 // FfmpegRunner::ffprobePath ユニットテスト
-// プロセス起動を伴わない文字列処理（ファイル名の ffprobe.exe への置換と相対パス絶対化）のみ検証する
+// プロセス起動を伴わない文字列処理（ファイル名の ffprobe.exe への置換、相対パス絶対化、空パス）のみ検証する
 
 #include <QtTest/QtTest>
 #include <QDir>
@@ -15,6 +15,7 @@ private slots:
     void replacesFfmpegWithFfprobe();
     void preservesSpaceInPath();
     void absolutizesRelativePath();
+    void returnsEmptyForEmptyPath();
 };
 
 void TestFfmpegRunnerPath::replacesFfmpegWithFfprobe()
@@ -41,6 +42,12 @@ void TestFfmpegRunnerPath::absolutizesRelativePath()
     QCOMPARE(QFileInfo(out).fileName(), QString("ffprobe.exe"));
     QCOMPARE(QFileInfo(out).absolutePath(),
              QDir::current().absolutePath());
+}
+
+void TestFfmpegRunnerPath::returnsEmptyForEmptyPath()
+{
+    // 空パスは CWD 相対の ffprobe.exe にせず空のまま返す
+    QVERIFY(Ffmpeg::ffprobePath(QString()).isEmpty());
 }
 
 QTEST_GUILESS_MAIN(TestFfmpegRunnerPath)
