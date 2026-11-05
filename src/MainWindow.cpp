@@ -1439,7 +1439,9 @@ bool MainWindow::nativeEvent(const QByteArray& eventType, void* message, qintptr
 {
     // WM_SIZING を捕まえて RECT を直接書き換え、ドラッグ中もアスペクト比を維持する。
     // 事後補正方式と異なりマウスドラッグの毎フレームに反映されるため、
-    // リリース時のスナップバック（ドラッグ中サイズと最終サイズの食い違い）が起きない
+    // リリース時のスナップバック（ドラッグ中サイズと最終サイズの食い違い）が起きない。
+    // RECT は物理 px、Qt のジオメトリ・下部 UI 高・最小サイズは論理 px のため、
+    // 計算は論理 px で行い、書き戻すときだけ物理 px へ変換する（表示倍率 100% では恒等）
     if (eventType != "windows_generic_MSG") {
         return QMainWindow::nativeEvent(eventType, message, result);
     }
@@ -1460,10 +1462,11 @@ bool MainWindow::nativeEvent(const QByteArray& eventType, void* message, qintptr
     RECT* r = reinterpret_cast<RECT*>(msg->lParam);
     const WPARAM edge = msg->wParam;
 
+    const qreal dpr = devicePixelRatioF();
     const FrameMargins fm = computeFrameMargins(frameGeometry(), geometry());
 
-    int clientW = (r->right - r->left) - fm.left - fm.right;
-    int clientH = (r->bottom - r->top) - fm.top - fm.bottom;
+    int clientW = qRound((r->right - r->left) / dpr) - fm.left - fm.right;
+    int clientH = qRound((r->bottom - r->top) / dpr) - fm.top - fm.bottom;
 
     // 上下辺ドラッグは高さマスター、それ以外（左右辺・角）は幅マスターとして扱う
     const bool heightMaster = (edge == WMSZ_TOP || edge == WMSZ_BOTTOM);
@@ -1490,8 +1493,8 @@ bool MainWindow::nativeEvent(const QByteArray& eventType, void* message, qintptr
         if (previewH > 0) clientW = qRound(previewH * m_videoAspect);
     }
 
-    const int newW = clientW + fm.left + fm.right;
-    const int newH = clientH + fm.top + fm.bottom;
+    const int newW = qRound((clientW + fm.left + fm.right) * dpr);
+    const int newH = qRound((clientH + fm.top + fm.bottom) * dpr);
 
     anchorRectByEdge(r, edge, newW, newH);
 

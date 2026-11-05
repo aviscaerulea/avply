@@ -44,7 +44,8 @@ protected:
     void contextMenuEvent(QContextMenuEvent* event) override;
 
     // Windows ネイティブメッセージを処理する
-    // WM_SIZING でウィンドウドラッグ中の RECT を直接書き換え、リアルタイムにアスペクト比を維持する
+    // WM_SIZING でウィンドウドラッグ中の RECT を直接書き換え、リアルタイムにアスペクト比を維持する。
+    // RECT（物理 px）と Qt の値（論理 px）を devicePixelRatioF で換算する
     bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
 
 signals:
