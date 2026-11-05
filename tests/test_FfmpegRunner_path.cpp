@@ -1,5 +1,5 @@
 // FfmpegRunner::ffprobePath ユニットテスト
-// プロセス起動を伴わない文字列処理（拡張子置換と相対パス絶対化）のみ検証する
+// プロセス起動を伴わない文字列処理（ファイル名の ffprobe.exe への置換と相対パス絶対化）のみ検証する
 
 #include <QtTest/QtTest>
 #include <QDir>
