@@ -1737,7 +1737,7 @@ void MainWindow::stepFrame(int dir)
 void MainWindow::changePlaybackRate(qreal delta)
 {
     if (m_info.duration <= 0.0) return;
-    // 浮動小数点の累積誤差を抑えるため 0.05 単位に丸める
+    // 浮動小数点の累積誤差を抑えるため 0.01 単位に丸める
     const qreal next = std::round((m_playbackRate + delta) * 100.0) / 100.0;
     m_playbackRate = qBound(kPlaybackRateMin, next, kPlaybackRateMax);
     m_videoView->setPlaybackRate(m_playbackRate);
@@ -1752,7 +1752,7 @@ void MainWindow::updateSpeedDisplay()
 
 void MainWindow::changeVolume(qreal delta)
 {
-    // 浮動小数点の累積誤差を抑えるため 0.05 単位に丸める
+    // 浮動小数点の累積誤差を抑えるため 0.01 単位に丸める
     const qreal next = std::round((m_volume + delta) * 100.0) / 100.0;
     m_volume = qBound(qreal(0.0), next, qreal(1.0));
     m_videoView->setVolume(m_volume);
