@@ -1985,7 +1985,8 @@ QString MainWindow::waveformCachePath(const QString& inputPath) const
     // 同一パスでもファイル更新を検出して再生成する仕組み
     const QFileInfo fi(inputPath);
     // フィルタ識別子（"|cbrt"）を含めることでフィルタ仕様変更時に自動的に新キャッシュへ移行する
-    // 旧キャッシュは別ハッシュ名のまま %TEMP% に残存、OS の一時掃除に委ねる
+    // 旧キャッシュは別ハッシュ名のまま %TEMP% に残り、起動時の purgeOldWaveformCache が
+    // 60 日アクセスのないものを削除する
     const QString key = fi.absoluteFilePath()
         + "@" + QString::number(fi.lastModified().toMSecsSinceEpoch())
         + "|cbrt";
