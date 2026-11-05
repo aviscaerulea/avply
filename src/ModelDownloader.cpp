@@ -88,6 +88,17 @@ void ModelDownloader::start(const QUrl& url, const QString& destPath)
 
     connect(m_reply, &QNetworkReply::finished, this, [this]() {
         if (m_reply->error() != QNetworkReply::NoError) {
+            // 416（Range Not Satisfiable）は .part が完全サイズ以上で続きが無いことを示す。
+            // 残すと次回も同じ Range で 416 になり、利用者が .part を消すまで取得が
+            // 恒久的に失敗する。削除して次回は先頭から取得させる。
+            // 404・5xx 等の一時的な失敗は .part を残して再開に備える
+            const int status = m_reply->attribute(
+                QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (status == 416) {
+                const QString partPath = m_part->fileName();
+                m_part->close();
+                QFile::remove(partPath);
+            }
             fail(m_reply->errorString());
             return;
         }

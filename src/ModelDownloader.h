@@ -12,7 +12,8 @@ class QFile;
 // .part が残っていれば Range ヘッダで続きから取得する。サーバが Range を無視して 200 を返した
 // 場合は先頭から書き直す。200・206 以外の応答の本文は .part へ書かない（エラーページで .part を
 // 汚さないため）。中断（cancel）では .part を残し、次回の start が続きから再開する。
-// .part への書き込みに失敗したとき（ディスク満杯等）は .part を削除して失敗で終え、次回は先頭から取得する
+// .part への書き込みに失敗したとき（ディスク満杯等）と、再開要求が 416 で拒まれたとき（.part が
+// 完全サイズ以上で続きが無い）は .part を削除して失敗で終え、次回は先頭から取得する
 class ModelDownloader : public QObject {
     Q_OBJECT
 public:
@@ -46,6 +47,7 @@ private:
     void cleanup();
 
     // 失敗として終了する。.part は次回の再開のため残す
+    // （416 のときは finished のハンドラが本関数の前に .part を削除する）
     void fail(const QString& error);
 
     // .part への書き込み失敗として終了する
