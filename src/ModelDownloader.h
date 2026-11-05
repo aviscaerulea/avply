@@ -11,7 +11,8 @@ class QFile;
 // GUI thread 上で動く。受信は destPath + ".part" へ逐次書き、完了時に destPath へリネームする。
 // .part が残っていれば Range ヘッダで続きから取得する。サーバが Range を無視して 200 を返した
 // 場合は先頭から書き直す。200・206 以外の応答の本文は .part へ書かない（エラーページで .part を
-// 汚さないため）。中断（cancel）では .part を残し、次回の start が続きから再開する
+// 汚さないため）。中断（cancel）では .part を残し、次回の start が続きから再開する。
+// .part への書き込みに失敗したとき（ディスク満杯等）は .part を削除して失敗で終え、次回は先頭から取得する
 class ModelDownloader : public QObject {
     Q_OBJECT
 public:
@@ -36,11 +37,21 @@ signals:
     void finished(bool ok, const QString& error);
 
 private:
+    // reply を切り離して中断する（finished は発火させない）
+    // 先に m_reply を空にして disconnect してから abort するため、abort 由来の finished が
+    // 完了処理へ入らない。cancel と書き込み失敗の両方から呼ぶ
+    void abortReply();
+
     // reply と .part ファイルを解放する（ファイルは閉じるだけで削除しない）
     void cleanup();
 
     // 失敗として終了する。.part は次回の再開のため残す
     void fail(const QString& error);
+
+    // .part への書き込み失敗として終了する
+    // 内容の整合を保証できない .part を削除し、finished(false, QFile のエラー文字列) を発火する。
+    // 受信中（readyRead）から呼ばれた場合は reply も切り離す
+    void failWrite();
 
     QNetworkAccessManager* m_nam  = nullptr;
     QNetworkReply*         m_reply = nullptr;

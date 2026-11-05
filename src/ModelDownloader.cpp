@@ -74,7 +74,11 @@ void ModelDownloader::start(const QUrl& url, const QString& destPath)
             m_part->resize(0);
             m_resumeFrom = 0;
         }
-        m_part->write(m_reply->readAll());
+        const QByteArray data = m_reply->readAll();
+        if (m_part->write(data) != data.size()) {
+            failWrite();
+            return;
+        }
     });
 
     connect(m_reply, &QNetworkReply::downloadProgress, this,
@@ -87,9 +91,18 @@ void ModelDownloader::start(const QUrl& url, const QString& destPath)
             fail(m_reply->errorString());
             return;
         }
-        m_part->write(m_reply->readAll());
+        const QByteArray tail = m_reply->readAll();
+        if (m_part->write(tail) != tail.size()) {
+            failWrite();
+            return;
+        }
         const QString partPath = m_part->fileName();
         m_part->close();
+        // close の flush 失敗は write では見えないため、ここで確かめてから配置へ進む
+        if (m_part->error() != QFileDevice::NoError) {
+            failWrite();
+            return;
+        }
         cleanup();
 
         // 既存の本体があれば置き換える。rename は上書きしないため先に消す
@@ -106,12 +119,7 @@ void ModelDownloader::start(const QUrl& url, const QString& destPath)
 void ModelDownloader::cancel()
 {
     if (!m_reply) return;
-    // abort は finished を発火させるが、reply を先に切り離して完了処理へ入らせない
-    QNetworkReply* reply = m_reply;
-    m_reply = nullptr;
-    disconnect(reply, nullptr, this, nullptr);
-    reply->abort();
-    reply->deleteLater();
+    abortReply();
 
     if (m_part) {
         m_part->close();
@@ -120,11 +128,35 @@ void ModelDownloader::cancel()
     }
 }
 
+void ModelDownloader::abortReply()
+{
+    if (!m_reply) return;
+    // abort は finished を発火させるが、reply を先に切り離して完了処理へ入らせない
+    QNetworkReply* reply = m_reply;
+    m_reply = nullptr;
+    disconnect(reply, nullptr, this, nullptr);
+    reply->abort();
+    reply->deleteLater();
+}
+
 void ModelDownloader::fail(const QString& error)
 {
     qWarning() << "ModelDownloader: ダウンロードに失敗:" << error;
     if (m_part) m_part->close();
     cleanup();
+    emit finished(false, error);
+}
+
+void ModelDownloader::failWrite()
+{
+    const QString error    = m_part->errorString();
+    const QString partPath = m_part->fileName();
+    qWarning() << "ModelDownloader: .part への書き込みに失敗:" << partPath << error;
+    abortReply();
+    m_part->close();
+    delete m_part;
+    m_part = nullptr;
+    QFile::remove(partPath);
     emit finished(false, error);
 }
 
