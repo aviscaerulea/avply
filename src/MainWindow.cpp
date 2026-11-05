@@ -1701,7 +1701,12 @@ void MainWindow::seekRelative(int deltaMs)
 {
     if (m_info.duration <= 0.0 || deltaMs == 0) return;
     const qint64 durationMs = static_cast<qint64>(m_info.duration * 1000.0);
-    const qint64 newPos = qBound(qint64(0), m_videoView->position() + deltaMs, durationMs);
+    const qint64 pos = m_videoView->position();
+    // 末尾で止まっているときの前方シークは何もしない。末尾へ丸めて setPosition を呼ぶと、位置が
+    // 変わらないのに VideoView の末尾自動一時停止フラグだけが落ち、次の再生要求が先頭へ戻らなくなる
+    //（stepFrame と同じ理由。VideoView::setPosition と play() のコメントを参照）
+    if (deltaMs > 0 && pos >= durationMs) return;
+    const qint64 newPos = qBound(qint64(0), pos + deltaMs, durationMs);
     m_videoView->setPosition(newPos);
 }
 
