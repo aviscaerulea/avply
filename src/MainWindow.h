@@ -229,9 +229,9 @@ private:
 
     // モデルの実体を確かめ、無ければ取得を始める
     // 戻り値はモデルの実体があるときだけ true。パス指定のモデルに実体が無い場合（m_subtitleFailed を
-    // 立てる）、ダウンロード中の再入、利用者がダイアログで取得を断った場合、取得を開始した場合は
-    // いずれも false。取得完了後の生成はコンストラクタで接続した ModelDownloader::finished の
-    // ハンドラが進める。呼び出し側は ModelDownloader::isRunning と m_subtitleFailed で false の理由を
+    // 立てる）、ダウンロード中の再入、利用者がダイアログで取得を断った場合（m_subtitleFailed を
+    // 落とす）、取得を開始した場合はいずれも false。取得完了後の生成はコンストラクタで接続した
+    // ModelDownloader::finished のハンドラが進める。呼び出し側は ModelDownloader::isRunning と m_subtitleFailed で false の理由を
     // 見分け、字幕を OFF へ戻すか ERR 表示にするかを決める
     bool ensureSubtitleModel();
 

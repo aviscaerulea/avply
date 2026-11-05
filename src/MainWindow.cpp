@@ -1808,7 +1808,13 @@ bool MainWindow::ensureSubtitleModel()
                 "%1 を今すぐダウンロードしますか？\n\n"
                 "初回だけ数百 MB の通信が発生します。\n"
                 "保存先：%2").arg(name, QFileInfo(m_modelPath).absolutePath()));
-    if (answer != QMessageBox::Yes) return false;
+    if (answer != QMessageBox::Yes) {
+        // ダイアログ表示中はネストイベントループが回り、ffprobe 完了や IPC の読込が
+        // startSubtitleTranscription を再入させて m_subtitleFailed を立て得る。
+        // 断った時点でその失敗状態は捨て、呼び出し元が字幕を OFF へ戻せるようにする
+        m_subtitleFailed = false;
+        return false;
+    }
 
     m_subtitleFailed       = false;
     m_modelDownloadPercent = 0;
