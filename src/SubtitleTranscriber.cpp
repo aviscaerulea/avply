@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QCryptographicHash>
 #include <QStandardPaths>
 #include <QTextStream>
@@ -212,12 +213,17 @@ void SubtitleTranscriber::finish(bool ok)
 {
     if (ok && !m_track.isEmpty()) {
         QDir().mkpath(m_params.cacheDir);
-        QFile out(m_cachePath);
-        if (out.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
-            out.write(m_track.toSrt().toUtf8());
+        // 一時名へ書き終えてから確定する。途中で切れた SRT を残すと、start() は存在だけで
+        // 命中と判断し、欠けた字幕が以後その動画で出続けるためだ
+        QSaveFile out(m_cachePath);
+        if (!out.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            qWarning() << "SubtitleTranscriber: キャッシュの書き込みに失敗:" << m_cachePath;
         }
         else {
-            qWarning() << "SubtitleTranscriber: キャッシュの書き込みに失敗:" << m_cachePath;
+            out.write(m_track.toSrt().toUtf8());
+            if (!out.commit()) {
+                qWarning() << "SubtitleTranscriber: キャッシュの確定に失敗:" << m_cachePath;
+            }
         }
     }
     QFile::remove(m_pcmPath);
