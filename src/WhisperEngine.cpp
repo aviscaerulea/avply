@@ -162,7 +162,23 @@ void WhisperEngine::transcribe(quint64 jobId, const QString& modelPath,
     params.abort_callback                 = &WhisperEngine::abortCb;
     params.abort_callback_user_data       = this;
 
-    const int rc = whisper_full(m_ctx, params, samples.data(), static_cast<int>(samples.size()));
+    // mel スペクトログラムを先に default state へ作り、PCM の領域を解放してから認識に入る
+    // whisper_full は samples を冒頭の mel 計算にしか使わず、認識ループは default state の mel だけを読む。
+    // 認識は CPU では数十分かかるため、その間に不要な PCM（1 時間あたり約 230MB）を抱えないよう、
+    // mel の完成後に領域を返す。n_threads は whisper_full が内部の mel 計算に使う値と同じ params.n_threads を渡す。
+    // この手順は whisper.cpp v1.9.4 の次の挙動に依存する（whisper.h には明文化されていない）。
+    // - whisper_full に n_samples == 0 を渡すと mel 計算を飛ばし、default state にある既存の mel で認識する
+    // - token_timestamps と vad が既定の false のため、whisper_full が samples を読む経路は mel 計算だけになる
+    // CMakeLists.txt の GIT_TAG を上げるときは、whisper_full_with_state でこの 2 点が保たれているかを確かめる。
+    // 副作用として default state の mel は次の認識か releaseModel（whisper_free）まで残る
+    if (whisper_pcm_to_mel(m_ctx, samples.data(), static_cast<int>(samples.size()), params.n_threads) != 0) {
+        qWarning() << "WhisperEngine: mel スペクトログラムの計算に失敗:" << pcmPath;
+        emit finished(jobId, false);
+        return;
+    }
+    std::vector<float>().swap(samples);
+
+    const int rc = whisper_full(m_ctx, params, nullptr, 0);
     const bool cancelled = abortCb(this);
     if (rc != 0 && !cancelled) {
         qWarning() << "WhisperEngine: 認識に失敗 rc=" << rc;

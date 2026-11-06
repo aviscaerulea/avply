@@ -8,8 +8,9 @@ struct whisper_context;
 struct whisper_state;
 
 // whisper.cpp による音声認識エンジン
-// 専用スレッドへ moveToThread して使う（AudioWorker と同じ構成）。認識は whisper_full の
-// 単一呼び出しで完結し、区間が確定するたびコールバックが cueAdded を emit する。
+// 専用スレッドへ moveToThread して使う（AudioWorker と同じ構成）。認識は whisper_pcm_to_mel で
+// mel スペクトログラムを default state へ作って PCM を解放したあと、whisper_full の単一呼び出しで
+// 完結し、区間が確定するたびコールバックが cueAdded を emit する。
 //
 // モデルはロードしたまま保持し、同じパスの次の認識で再利用する。ロードは数秒かかるため、
 // ファイルを切り替えるたびの再ロードを避ける狙いだ。解放は releaseModel() の明示呼び出しに限る
@@ -50,7 +51,8 @@ signals:
     // 認識の進捗が変化したとき発火する（0〜99。100 は finished が確定する）
     void progressChanged(quint64 jobId, int percent);
 
-    // 認識が終了したとき発火する。ok=false はモデルのロード失敗・PCM 読み込み失敗・取り消し
+    // 認識が終了したとき発火する。ok=false はモデルのロード失敗・PCM 読み込み失敗・mel 計算失敗・
+    // 認識失敗・取り消し
     void finished(quint64 jobId, bool ok);
 
     // モデルのロードに失敗したとき、finished より先に発火する
