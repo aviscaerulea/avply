@@ -6,7 +6,8 @@
 // 無効時の mark() はアトミックフラグ 1 回の読み取りで抜けるため、
 // 音声バッファや映像フレームごとの hot path に置いても実害がない。
 // avply.log を使わないのは、avplyMessageHandler が Warning 以上しか記録しない設計のためだ
-// （qInfo/qDebug は非 GUI thread も含めどこにも出ない）
+// （qInfo/qDebug は avply.log に出ず、OutputDebugString へも GUI thread からしか出ないため、
+// 非 GUI thread からの呼び出しはどこにも残らない）
 namespace StartupTrace {
     // main() 冒頭で 1 回だけ呼ぶ。有効判定・基準時刻の確定・セッション見出し行の出力を行う。
     // 見出し行にはプロセス生成から main() 突入までの時間（DLL ロード等の main 前コスト）を
