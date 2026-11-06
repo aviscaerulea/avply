@@ -6,6 +6,7 @@ class QObject;
 
 // 単一インスタンス強制と引数転送（QLocalServer / QLocalSocket 利用）
 // 「常にひとつのプレイヤーで再生する」設定が ON のときに使用する
+// 多重起動の抑止は同一ユーザ・同一セッション内で働き、別ユーザや別セッションの avply とは独立に動く
 namespace SingleInstance {
 
 // primary 確定を試みる（名前付き mutex によるアトミック判定）

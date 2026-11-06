@@ -24,13 +24,23 @@ QString userName()
     return QFileInfo(home).fileName();
 }
 
-// パイプ名（ユーザスコープで一意）
+// パイプ名（ユーザ・セッションスコープで一意）
+// 名前付きパイプはセッションをまたぐマシン全体の名前空間にあるため、セッションローカルの
+// mutex と範囲を揃えるためにセッション ID を付ける。付けないと同一ユーザの別セッション
+//（RDS の複数セッション）で mutex は別々に primary を決める一方パイプ名は衝突し、
+// 後から起動したセッションの 2 回目以降の起動が別セッションの primary へ転送される。
+// セッション ID を取れないときはユーザ名までの名前を使う（ユーザ名が空のときと同じ扱い）。
 // 仮に同名パイプを掴まれてもプロトコルマジックで弾く二重防護
 QString pipeName()
 {
+    QString name = QStringLiteral("avply-ipc");
     const QString user = userName();
-    if (user.isEmpty()) return QStringLiteral("avply-ipc");
-    return QStringLiteral("avply-ipc-") + user;
+    if (!user.isEmpty()) name += QLatin1Char('-') + user;
+    DWORD sessionId = 0;
+    if (ProcessIdToSessionId(GetCurrentProcessId(), &sessionId)) {
+        name += QLatin1Char('-') + QString::number(sessionId);
+    }
+    return name;
 }
 
 // mutex 名（ユーザスコープで一意、セッションローカル名前空間）
