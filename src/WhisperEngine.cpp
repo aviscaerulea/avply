@@ -75,6 +75,14 @@ bool WhisperEngine::ensureModel(const QString& modelPath)
     releaseModel();
     loadBackendsOnce();
 
+    // CPU バックエンドが無いと whisper の初期化は内部の GGML_ASSERT で abort する（例外ではないため捕捉できない）。
+    // 初期化へ進まず失敗で終える。モデルの破損ではないため modelLoadFailed は出さない
+    // （出すと呼び出し側が正常なモデルを削除する）
+    if (ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU) == nullptr) {
+        qWarning() << "WhisperEngine: CPU バックエンド（ggml-cpu.dll）を読めず whisper を初期化できない";
+        return false;
+    }
+
     whisper_context_params cparams = whisper_context_default_params();
     // 利用可能な GPU バックエンドがあれば使う。無ければ whisper が CPU へ落とす
     cparams.use_gpu = true;

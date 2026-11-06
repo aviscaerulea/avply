@@ -51,8 +51,8 @@ signals:
     // 認識の進捗が変化したとき発火する（0〜99。100 は finished が確定する）
     void progressChanged(quint64 jobId, int percent);
 
-    // 認識が終了したとき発火する。ok=false はモデルのロード失敗・PCM 読み込み失敗・mel 計算失敗・
-    // 認識失敗・取り消し
+    // 認識が終了したとき発火する。ok=false は CPU バックエンドの不在・モデルのロード失敗・PCM 読み込み失敗・
+    // mel 計算失敗・認識失敗・取り消し
     void finished(quint64 jobId, bool ok);
 
     // モデルのロードに失敗したとき、finished より先に発火する
@@ -63,6 +63,7 @@ signals:
 private:
     // モデルをロードする（同じパスがロード済みなら何もしない）
     // 初回呼び出しでバックエンド DLL の読み込みと、読み込めたバックエンド名のログ出力も行う
+    // CPU バックエンドが無ければ whisper が abort するため、ロードへ進まず false を返す（modelLoadFailed は出さない）
     bool ensureModel(const QString& modelPath);
 
     // whisper へ渡すコールバック群（user_data は this）
