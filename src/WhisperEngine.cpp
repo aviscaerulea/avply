@@ -169,7 +169,8 @@ void WhisperEngine::transcribe(quint64 jobId, const QString& modelPath,
     // この手順は whisper.cpp v1.9.4 の次の挙動に依存する（whisper.h には明文化されていない）。
     // - whisper_full に n_samples == 0 を渡すと mel 計算を飛ばし、default state にある既存の mel で認識する
     // - token_timestamps と vad が既定の false のため、whisper_full が samples を読む経路は mel 計算だけになる
-    // CMakeLists.txt の GIT_TAG を上げるときは、whisper_full_with_state でこの 2 点が保たれているかを確かめる。
+    // CMakeLists.txt の GIT_TAG を上げるときは、whisper_full（vad の分岐）と whisper_full_with_state
+    // （mel 計算と token_timestamps の samples 参照）でこの 2 点が保たれているかを確かめる。
     // 副作用として default state の mel は次の認識か releaseModel（whisper_free）まで残る
     if (whisper_pcm_to_mel(m_ctx, samples.data(), static_cast<int>(samples.size()), params.n_threads) != 0) {
         qWarning() << "WhisperEngine: mel スペクトログラムの計算に失敗:" << pcmPath;
