@@ -143,6 +143,16 @@ int main(int argc, char* argv[])
     // main 冒頭で設定する。abort / std::terminate 経由は SEH を通らないため捕捉対象外
     SetUnhandledExceptionFilter(avplyCrashHandler);
 
+    // カレントディレクトリを DLL の検索順から外す
+    // エクスプローラからメディアを開くとカレントディレクトリはメディアのフォルダになる。名前で解決される
+    // 依存 DLL（例：ggml-vulkan.dll が暗黙リンクする vulkan-1.dll）が System32 に無い環境では、標準の
+    // 検索順がカレントディレクトリまで進み、メディアと同じフォルダに置かれた DLL を読み込んでしまう
+    // （DLL プランティング）。Qt、ffmpeg、ggml の DLL は exe 同階層にあり、PATH も検索順に残るため影響しない。
+    // DLL ロードより前に効かせるため minidump の登録の次に置く
+    if (!SetDllDirectoryW(L"")) {
+        qWarning("カレントディレクトリの DLL 検索除外の設定に失敗しました（error=%lu）。", GetLastError());
+    }
+
     // 起動計測（AVPLY_STARTUP_TRACE 設定時のみ有効）。Config::load より前に置き、
     // 見出し行の「プロセス生成〜main」に DLL ロード等の main 前コストだけを載せる
     StartupTrace::init();

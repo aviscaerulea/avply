@@ -30,6 +30,7 @@ void logToQt(ggml_log_level level, const char* text, void* /*user*/)
 // 渡すパスは末尾に区切りを付ける。Config::exeDirectory() はドライブ直下で "D:" のように区切りのない値を返し、
 // それはドライブ相対パスのため ggml の探索先がカレントディレクトリへずれるからだ（空のときは足さない。"/" は
 // カレントドライブのルートという別の探索先になる）。
+// バックエンド DLL が名前で解決する依存 DLL（vulkan-1.dll 等）をカレントディレクトリから読まない保証は、main() の SetDllDirectoryW(L"") が担う。
 // ggml-vulkan.dll があっても Vulkan 対応ドライバが無ければロードに失敗して無視され、CPU バックエンドだけが残る。
 // どのバックエンドが有効かは GPU 利用の可否を切り分ける唯一の手掛かりのため、必ず記録する
 void loadBackendsOnce()
