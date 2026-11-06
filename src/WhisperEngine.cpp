@@ -1,4 +1,5 @@
 #include "WhisperEngine.h"
+#include "Config.h"
 #include <QFile>
 #include <QThread>
 #include <QStringList>
@@ -21,8 +22,11 @@ void logToQt(ggml_log_level level, const char* text, void* /*user*/)
 }
 
 // ggml のバックエンド DLL を 1 回だけ読み込み、結果をログへ残す
-// ggml_backend_load_all() は exe と同階層の ggml-*.dll を走査する。ggml-vulkan.dll があっても
-// Vulkan 対応ドライバが無ければロードに失敗して無視され、CPU バックエンドだけが残る。
+// ggml_backend_load_all_from_path() に exe と同階層のディレクトリを渡し、そこの ggml-*.dll だけを走査する。
+// 引数なしの ggml_backend_load_all() はカレントディレクトリも探索先に加える。エクスプローラから
+// メディアを開くとカレントディレクトリはメディアのフォルダになり、そこに置かれた ggml-*.dll を
+// 読み込んでしまう（DLL プランティング）ため使わない。パスは UTF-8 で渡す（ggml が UTF-16 へ変換する）。
+// ggml-vulkan.dll があっても Vulkan 対応ドライバが無ければロードに失敗して無視され、CPU バックエンドだけが残る。
 // どのバックエンドが有効かは GPU 利用の可否を切り分ける唯一の手掛かりのため、必ず記録する
 void loadBackendsOnce()
 {
@@ -30,7 +34,7 @@ void loadBackendsOnce()
     if (loaded) return;
     loaded = true;
 
-    ggml_backend_load_all();
+    ggml_backend_load_all_from_path(Config::exeDirectory().toUtf8().constData());
 
     QStringList names;
     const size_t count = ggml_backend_reg_count();
