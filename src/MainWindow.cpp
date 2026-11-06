@@ -1198,7 +1198,7 @@ void MainWindow::onProbeFinished(const QString& path, const VideoInfo& info, boo
     // ホバープレビューのソース更新
     // 音声のみは QSize() を渡して抽出を抑止する。動画は scale フィルタが
     // force_original_aspect_ratio で縦横比を保つため、固定サイズを渡せば
-    // 実際の出力 PNG は元動画比に合わせて縮小される
+    // 実際の出力画像は元動画比に合わせて縮小される
     if (m_seekPreview) m_seekPreview->hide();
     if (m_thumbExtractor) {
         const QSize thumbSize = isAudioOnly() ? QSize() : QSize(240, 135);
