@@ -98,7 +98,7 @@ ctest は逐次実行する（`-j` 未指定）。その理由は `build-and-tes
 
 当初 `RegOverridePredefKey` で `HKEY_CURRENT_USER` をテンポラリキーへリダイレクトする方式を試したが、`QSettings` の内部キャッシュとリダイレクトの相性で `QSettings` が setter の書き込みを反映しない事象が起きたため不採用とした。
 
-最終的に実体 HKCU の退避→初期化→復元方式を採用する。`backupAndClear()` で `topmostWhilePlaying` / `singleInstance` / `aboveNormalPriority` の現値を退避してキーを削除し、テスト終了時に `restore()` で元の値を書き戻す。テスト完走時は開発者環境のレジストリに影響を残さない。
+最終的に実体 HKCU の退避→初期化→復元方式を採用する。`backupAndClear()` で `topmostWhilePlaying` / `singleInstance` / `aboveNormalPriority` の現値を退避して値を削除し、テスト終了時に `restore()` で元の値を書き戻す。テスト完走時は 3 値を開始前の状態へ戻すが、`HKCU\Software\avply\avply` が元々無い環境ではテスト中に `QSettings` が作った空のキーが残る。
 
 ただしテスト中に SIGSEGV 等で abort した場合は `restore()` が走らない。その場合は `regedit` で `HKCU\Software\avply\avply` 配下の 3 値を再設定する。avply を起動して右クリック設定メニューから操作しても良い。
 
