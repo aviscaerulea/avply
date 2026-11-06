@@ -3,7 +3,6 @@
 #include <QThread>
 #include <QStringList>
 #include <QDebug>
-#include <cstring>
 #include <vector>
 
 #include <whisper.h>
@@ -101,7 +100,8 @@ void WhisperEngine::transcribe(quint64 jobId, const QString& modelPath,
         return;
     }
 
-    // PCM を丸ごと読んで float 列へ移す
+    // PCM を float 列の領域へ直接読む。一時バッファへ読んでから複製すると、長尺で PCM 全体の
+    // 2 倍が一時的に常駐するためだ。PCM は抽出が終わった通常ファイルのため、サイズを事前に検証できる。
     // 呼び出し側が停止時に削除できるよう、読み終えた時点でファイルを閉じる（QFile のスコープ）
     std::vector<float> samples;
     {
@@ -111,14 +111,18 @@ void WhisperEngine::transcribe(quint64 jobId, const QString& modelPath,
             emit finished(jobId, false);
             return;
         }
-        const QByteArray raw = f.readAll();
-        if (raw.isEmpty() || (raw.size() % static_cast<qsizetype>(sizeof(float))) != 0) {
-            qWarning() << "WhisperEngine: PCM のサイズが float 列として不正:" << raw.size();
+        const qint64 bytes = f.size();
+        if (bytes <= 0 || (bytes % static_cast<qint64>(sizeof(float))) != 0) {
+            qWarning() << "WhisperEngine: PCM のサイズが float 列として不正:" << bytes;
             emit finished(jobId, false);
             return;
         }
-        samples.resize(static_cast<size_t>(raw.size()) / sizeof(float));
-        std::memcpy(samples.data(), raw.constData(), static_cast<size_t>(raw.size()));
+        samples.resize(static_cast<size_t>(bytes) / sizeof(float));
+        if (f.read(reinterpret_cast<char*>(samples.data()), bytes) != bytes) {
+            qWarning() << "WhisperEngine: PCM の読み込みに失敗:" << pcmPath;
+            emit finished(jobId, false);
+            return;
+        }
     }
 
     whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
