@@ -27,6 +27,9 @@ void logToQt(ggml_log_level level, const char* text, void* /*user*/)
 // 引数なしの ggml_backend_load_all() はカレントディレクトリも探索先に加える。エクスプローラから
 // メディアを開くとカレントディレクトリはメディアのフォルダになり、そこに置かれた ggml-*.dll を
 // 読み込んでしまう（DLL プランティング）ため使わない。パスは UTF-8 で渡す（ggml が UTF-16 へ変換する）。
+// 渡すパスは末尾に区切りを付ける。Config::exeDirectory() はドライブ直下で "D:" のように区切りのない値を返し、
+// それはドライブ相対パスのため ggml の探索先がカレントディレクトリへずれるからだ（空のときは足さない。"/" は
+// カレントドライブのルートという別の探索先になる）。
 // ggml-vulkan.dll があっても Vulkan 対応ドライバが無ければロードに失敗して無視され、CPU バックエンドだけが残る。
 // どのバックエンドが有効かは GPU 利用の可否を切り分ける唯一の手掛かりのため、必ず記録する
 void loadBackendsOnce()
@@ -35,7 +38,9 @@ void loadBackendsOnce()
     if (loaded) return;
     loaded = true;
 
-    ggml_backend_load_all_from_path(Config::exeDirectory().toUtf8().constData());
+    QString dir = Config::exeDirectory();
+    if (!dir.isEmpty()) dir += '/';
+    ggml_backend_load_all_from_path(dir.toUtf8().constData());
 
     QStringList names;
     const size_t count = ggml_backend_reg_count();
