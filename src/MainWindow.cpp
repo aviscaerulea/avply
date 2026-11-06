@@ -1568,6 +1568,8 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     // 各 case 先頭の running ガード（消費のみして処理しない）で実行中無効化を実現する。
     // キー追加時は case を足せば実行中無効化も同時に効き、抑止リストとの二重管理は生じない。
     // 例外は ?（操作一覧の表示）で、メディア操作ではないため running ガードを持たず実行中も開ける
+    // トグル系キー（Space・G・C・S）はオートリピートを無視し、1 回の押下で 1 回だけ反転する。
+    // 長押しで反転が続くと最終状態が押下時間で決まるためだ。シーク・音量・速度・コマ送りはリピートを受け付ける
     const auto* ke = static_cast<QKeyEvent*>(event);
     const bool running = (m_runningOp != Operation::None);
 
@@ -1611,6 +1613,8 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         if (mods != Qt::NoModifier) {
             return QMainWindow::eventFilter(watched, event);
         }
+        // オートリピートは消費だけして処理しない（冒頭コメントのトグル系キーの契約）
+        if (ke->isAutoRepeat()) return true;
         if (m_info.duration > 0.0) m_videoView->togglePlay();
         return true;
     }
@@ -1642,6 +1646,8 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         if (mods != Qt::NoModifier) {
             return QMainWindow::eventFilter(watched, event);
         }
+        // オートリピートは消費だけして処理しない（冒頭コメントのトグル系キーの契約）
+        if (ke->isAutoRepeat()) return true;
         toggleGReset();
         return true;
     }
@@ -1675,6 +1681,8 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         if (mods != Qt::NoModifier) {
             return QMainWindow::eventFilter(watched, event);
         }
+        // オートリピートは消費だけして処理しない（冒頭コメントのトグル系キーの契約）
+        if (ke->isAutoRepeat()) return true;
         toggleSpeechEnhance();
         return true;
     }
@@ -1685,6 +1693,8 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         if (mods != Qt::NoModifier) {
             return QMainWindow::eventFilter(watched, event);
         }
+        // オートリピートは消費だけして処理しない（冒頭コメントのトグル系キーの契約）
+        if (ke->isAutoRepeat()) return true;
         toggleSubtitle();
         return true;
     }
