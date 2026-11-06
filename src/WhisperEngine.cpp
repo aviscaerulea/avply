@@ -5,6 +5,7 @@
 #include <QStringList>
 #include <QDebug>
 #include <vector>
+#include <limits>
 
 #include <whisper.h>
 #include <ggml.h>
@@ -106,6 +107,7 @@ void WhisperEngine::transcribe(quint64 jobId, const QString& modelPath,
 
     // PCM を float 列の領域へ直接読む。一時バッファへ読んでから複製すると、長尺で PCM 全体の
     // 2 倍が一時的に常駐するためだ。PCM は抽出が終わった通常ファイルのため、サイズを事前に検証できる。
+    // whisper_pcm_to_mel の n_samples が int のため、int に収まらない PCM（16kHz で約 37 時間超）は認識できず拒否する。
     // 呼び出し側が停止時に削除できるよう、読み終えた時点でファイルを閉じる（QFile のスコープ）
     std::vector<float> samples;
     {
@@ -118,6 +120,11 @@ void WhisperEngine::transcribe(quint64 jobId, const QString& modelPath,
         const qint64 bytes = f.size();
         if (bytes <= 0 || (bytes % static_cast<qint64>(sizeof(float))) != 0) {
             qWarning() << "WhisperEngine: PCM のサイズが float 列として不正:" << bytes;
+            emit finished(jobId, false);
+            return;
+        }
+        if (bytes / static_cast<qint64>(sizeof(float)) > std::numeric_limits<int>::max()) {
+            qWarning() << "WhisperEngine: PCM のサンプル数が whisper の上限（int）を超える:" << bytes;
             emit finished(jobId, false);
             return;
         }
