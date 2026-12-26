@@ -1,10 +1,19 @@
 #pragma once
+#include <QList>
 #include <QString>
 #include <QSize>
 #include <functional>
 
 class QObject;
 class QProcess;
+
+// メディアファイル内のストリーム 1 本の情報
+struct StreamInfo {
+    enum class Kind { Video, Cover, Audio, Subtitle };
+    int index = 0;           // ファイル内のストリーム番号（ffmpeg の -map 0:<番号>）
+    Kind kind = Kind::Video; // カバー画像（attached_pic）は Video と区別する
+    bool decodable = true;   // 音声を ffmpeg が復号できるか（音声以外は常に true）
+};
 
 // メディアファイル（動画・音声）の基本情報
 // 取得できない数値フィールドは 0、文字列フィールドは空文字となる
@@ -24,6 +33,7 @@ struct VideoInfo {
     double audioBitrate = 0.0; // 音声ビットレート（bps）
     int audioSampleRate = 0;   // 音声サンプリングレート（Hz）
     int audioChannels = 0;     // 音声チャンネル数
+    QList<StreamInfo> streams; // 映像、カバー画像、音声、字幕のストリーム（ffmpeg が形式を識別できたものだけ）
     bool valid = false;
 
     // 音声ストリームの有無

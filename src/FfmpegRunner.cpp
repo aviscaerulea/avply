@@ -10,6 +10,7 @@
 #include <QObject>
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace Ffmpeg {
 
@@ -71,6 +72,31 @@ double streamDuration(const QJsonObject& stream)
     return 0.0;
 }
 
+// ffprobe の JSON のストリーム 1 本から StreamInfo を組み立てる
+std::optional<StreamInfo> parseStream(const QJsonObject& s, bool isCover)
+{
+    // ffmpeg が識別できない形式では codec_name が無く、復号器の無い音声では sample_fmt が無い
+    if (s["codec_name"].toString().isEmpty()) return std::nullopt;
+
+    StreamInfo stream;
+    stream.index = s["index"].toInt();
+    const QString type = s["codec_type"].toString();
+    if (type == "video") {
+        stream.kind = isCover ? StreamInfo::Kind::Cover : StreamInfo::Kind::Video;
+    }
+    else if (type == "audio") {
+        stream.kind = StreamInfo::Kind::Audio;
+        stream.decodable = !s["sample_fmt"].toString().isEmpty();
+    }
+    else if (type == "subtitle") {
+        stream.kind = StreamInfo::Kind::Subtitle;
+    }
+    else {
+        return std::nullopt;
+    }
+    return stream;
+}
+
 // ffprobe の JSON 出力から VideoInfo を組み立てる
 // probeAsync 内のラムダから呼ぶ純粋関数。Qt 依存は QJson* に限る
 VideoInfo parseProbeJson(const QByteArray& jsonBytes, FfmpegResult& result)
@@ -96,6 +122,7 @@ VideoInfo parseProbeJson(const QByteArray& jsonBytes, FfmpegResult& result)
         const QJsonObject s = v.toObject();
         const QString type = s["codec_type"].toString();
         const bool isCover = s["disposition"].toObject()["attached_pic"].toInt() != 0;
+        if (const auto stream = parseStream(s, isCover)) info.streams.append(*stream);
         if (!gotVideo && type == "video" && !isCover) {
             info.codec = s["codec_name"].toString();
             info.width = s["width"].toInt();
@@ -127,7 +154,6 @@ VideoInfo parseProbeJson(const QByteArray& jsonBytes, FfmpegResult& result)
             info.audioChannels = jsonToInt(s["channels"]);
             gotAudio = true;
         }
-        if (gotVideo && gotAudio) break;
     }
 
     info.valid = true;

@@ -1,5 +1,4 @@
 #include "Encoder.h"
-#include "FfmpegRunner.h"
 #include <QDebug>
 #include <QStringList>
 #include <QRegularExpression>
@@ -24,6 +23,41 @@ constexpr int kMaxOutputWidth = 2048;
 // ファイルサイズに応じてさらに延びる。通常はハンドル解放済みで初回に成功する
 constexpr int kReplaceRetryCount = 10;
 constexpr int kReplaceRetryIntervalMs = 100;
+
+// 出力に残すトラックを選ぶ -map 引数の組み立て
+// 空を返したときは ffmpeg の既定の選択に任せる
+QStringList mapArgs(const EncodeParams& params, const QString& outExt)
+{
+    const bool copy = params.mode == EncodeMode::StreamCopy;
+    const bool isIsobmff = outExt == "mp4" || outExt == "mov";
+    const bool isMatroska = outExt == "mkv" || outExt == "webm";
+    const bool isMultiTrack = isIsobmff || isMatroska || outExt == "avi" || outExt == "ogg";
+    if (copy && !isMultiTrack) return {};
+
+    QStringList args;
+    bool gotVideo = false;
+    for (const StreamInfo& s : params.streams) {
+        bool keep = false;
+        switch (s.kind) {
+        case StreamInfo::Kind::Video:
+            keep = copy || (params.hasVideo && !gotVideo);
+            gotVideo = true;
+            break;
+        case StreamInfo::Kind::Cover:
+            // matroska の muxer はカバー画像を通常の映像トラックとして書き、ogg の muxer は書けずに失敗する
+            keep = copy && isIsobmff;
+            break;
+        case StreamInfo::Kind::Audio:
+            keep = copy || s.decodable;
+            break;
+        case StreamInfo::Kind::Subtitle:
+            keep = copy && (isIsobmff || isMatroska);
+            break;
+        }
+        if (keep) args << "-map" << QString("0:%1").arg(s.index);
+    }
+    return args;
+}
 
 } // namespace
 
@@ -118,6 +152,7 @@ void Encoder::encode(const EncodeParams& params)
         }
         args << "-t" << QString::number(m_totalDuration, 'f', 3);
     }
+    args << mapArgs(params, outExt);
 
     if (params.mode == EncodeMode::Reencode) {
         if (params.hasVideo) {
@@ -154,14 +189,6 @@ void Encoder::encode(const EncodeParams& params)
     }
     else {
         // ストリームコピー：再エンコードせずキーフレーム単位で切り出す
-        // ogg の muxer はカバー画像の映像ストリームを書けず失敗するため、カバー画像だけを除く
-        if (outExt == "ogg") {
-            args << "-map" << "0:V:0?" << "-map" << "0:a:0?";
-        }
-        // matroska の muxer はカバー画像を通常の映像トラックとして書くため、音声だけの入力では除く
-        else if (outExt == "mkv" && !params.hasVideo) {
-            args << "-vn";
-        }
         args << "-c" << "copy";
         // flac の muxer は、コピーでは STREAMINFO に元の全長を残すため、可逆のまま圧縮し直す
         if (outExt == "flac") {
