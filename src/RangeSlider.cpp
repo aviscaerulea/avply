@@ -121,7 +121,7 @@ void RangeSlider::mousePressEvent(QMouseEvent* event)
 void RangeSlider::mouseMoveEvent(QMouseEvent* event)
 {
     // ドラッグ中は連続的に位置追従させる
-    if ((event->buttons() & Qt::LeftButton) && width() > 0) {
+    if (isSliderDown() && (event->buttons() & Qt::LeftButton) && width() > 0) {
         const int x = static_cast<int>(event->position().x());
         const int v = QStyle::sliderValueFromPosition(
             minimum(), maximum(), x, width());

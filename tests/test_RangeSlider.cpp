@@ -79,6 +79,8 @@ private slots:
 
     // ドラッグ
     void dragStarted_firesOnFirstMoveAfterPress();
+    void drag_ignoredWhenPressedWhileDisabled();
+    void drag_endsWhenDisabledMidway();
 
 private:
     RangeSlider* m_slider = nullptr;
@@ -171,6 +173,32 @@ void TestRangeSlider::dragStarted_firesOnFirstMoveAfterPress()
     releaseLeft(m_slider, 120);
     QCOMPARE(startSpy.count(), 1);
     QCOMPARE(endSpy.count(),   1);
+}
+
+void TestRangeSlider::drag_ignoredWhenPressedWhileDisabled()
+{
+    QSignalSpy startSpy(m_slider, &RangeSlider::dragStarted);
+    QSignalSpy valueSpy(m_slider, &QSlider::valueChanged);
+
+    m_slider->setEnabled(false);
+    pressLeft(m_slider, 50);
+    m_slider->setEnabled(true);
+    moveLeft(m_slider, 100);
+    releaseLeft(m_slider, 100);
+    QCOMPARE(startSpy.count(), 0);
+    QCOMPARE(valueSpy.count(), 0);
+}
+
+void TestRangeSlider::drag_endsWhenDisabledMidway()
+{
+    pressLeft(m_slider, 50);
+    moveLeft(m_slider, 100);
+    m_slider->setEnabled(false);
+    m_slider->setEnabled(true);
+
+    QSignalSpy valueSpy(m_slider, &QSlider::valueChanged);
+    moveLeft(m_slider, 150);
+    QCOMPARE(valueSpy.count(), 0);
 }
 
 QTEST_MAIN(TestRangeSlider)
