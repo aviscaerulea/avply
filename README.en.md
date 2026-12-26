@@ -66,7 +66,8 @@ See [Subtitle models and GPU](docs/en/whisper-setup.md) for details.
 ### Requirements
 
 - Windows 11
-- ffmpeg (installed separately; it is also used to read media information during playback)
+- ffmpeg (installed separately; it is also used to read media information during playback;
+  subtitles need `v7.0` or later)
 - NVIDIA GPU (only needed for video conversion; AV1 NVENC support required,
   RTX 40 series or later recommended)
 - A CPU with AVX2 support (only needed for subtitles, even when recognition runs on the GPU)

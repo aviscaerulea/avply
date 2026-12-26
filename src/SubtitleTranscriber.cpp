@@ -138,11 +138,15 @@ void SubtitleTranscriber::startExtract()
 {
     // whisper は 16kHz モノラルの float32 サンプル列を要求する。ffmpeg に生 PCM を書かせれば
     // ヘッダ解析なしでそのまま float 列として読める
-    // 生 PCM は時刻を持たず、ffmpeg は既定で空白を詰めるため、無音で埋めて PCM の位置をメディアの時刻に合わせる
+    // 生 PCM は時刻を持たず、ffmpeg は既定で空白を詰めるため、無音で埋めて PCM の位置をメディアの時刻に合わせる。
+    // ffmpeg は音声のチャンネル数かレートが途中で変わるとフィルタを作り直し、first_pts=0 の無音を入れ直す。
+    // 先に 16kHz モノラルへ揃え、ループバックデコーダ（-dec、ffmpeg 7.0 以上）で読み戻してから埋める
     const QStringList args = {
         "-y", "-i", m_mediaPath,
-        "-vn", "-af", "aresample=async=1:first_pts=0",
-        "-ac", "1", "-ar", "16000", "-f", "f32le", "-c:a", "pcm_f32le",
+        "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_f32le", "-f", "null", "-",
+        "-dec", "0:0",
+        "-filter_complex", "[dec:0]aresample=async=1:first_pts=0[a]", "-map", "[a]",
+        "-ac", "1", "-ar", "16000", "-c:a", "pcm_f32le", "-f", "f32le",
         m_pcmPath
     };
 
