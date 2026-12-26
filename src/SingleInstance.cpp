@@ -202,9 +202,6 @@ void SingleInstance::startServer(MainWindow* win, QObject* parent)
                 s->abort();
                 return;
             }
-            // flush 戻り値確認
-            // Windows パイプの非同期書き込みが pending のまま disconnect すると相手側 readAll が空を返すため、
-            // false なら短時間の同期待ちでドレインを試みる
             if (!s->flush()) {
                 if (!s->waitForBytesWritten(50)) {
                     qWarning("SingleInstance: ack flush incomplete (state=%d, error=%d, pending=%lld)",
