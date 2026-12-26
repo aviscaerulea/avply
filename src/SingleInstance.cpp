@@ -136,9 +136,6 @@ void SingleInstance::startServer(MainWindow* win, QObject* parent)
 {
     auto* server = new QLocalServer(parent);
 
-    // 前回プロセス異常終了時にパイプ名が残ったままだと listen が失敗するため、
-    // 事前に removeServer で削除する（Qt 公式推奨パターン）
-    QLocalServer::removeServer(pipeName());
     if (!server->listen(pipeName())) return;
 
     // MainWindow への弱参照を構築する
