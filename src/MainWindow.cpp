@@ -2331,8 +2331,7 @@ void MainWindow::requestHoverThumbnail()
     const int target = m_hoverPendingSec;
     m_thumbExtractor->request(target,
         [this, target](bool ok, const QPixmap& pix) {
-        // ok=false は走行中ガード、起動失敗、映像フレームの無い位置のいずれか。
-        // 抽出中に最新位置が移っていれば取り直す。同じ位置なら再要求しない
+        // 失敗時も、抽出中に最新位置が移っていれば取り直す。同じ位置なら再要求しない
         if (!ok) {
             if (m_hoverPendingSec != target) requestHoverThumbnail();
             return;
