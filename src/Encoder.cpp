@@ -156,6 +156,10 @@ void Encoder::encode(const EncodeParams& params)
         if (outExt == "ogg") {
             args << "-map" << "0:V:0?" << "-map" << "0:a:0?";
         }
+        // matroska の muxer はカバー画像を通常の映像トラックとして書くため、音声だけの入力では除く
+        else if (outExt == "mkv" && !params.hasVideo) {
+            args << "-vn";
+        }
         args << "-c" << "copy";
     }
 
