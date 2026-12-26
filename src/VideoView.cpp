@@ -192,8 +192,8 @@ VideoView::VideoView(QWidget* parent)
             StartupTrace::mark("loaded_media");
             // hasVideo に応じて QQuickView コンテナの表示を確定する。
             // コンテナは起動時から表示済みのため、通常の動画ロードでは show() は何もしない。
-            // 動画→音声切替時は clear(keepVisible=true) 経路でコンテナが表示されたまま
-            // 残るため、明示的に隠して旧ソースの最終フレーム残留を解消する
+            // setSource はコンテナの表示状態を変えず、動画→音声切替時は表示されたまま残るため、
+            // 明示的に隠して旧ソースの最終フレーム残留を解消する
             if (m_player->hasVideo()) {
                 m_videoContainer->show();
                 StartupTrace::mark("video_container_shown");
