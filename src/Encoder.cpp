@@ -132,6 +132,10 @@ void Encoder::encode(const EncodeParams& params)
     }
     else {
         // ストリームコピー：再エンコードせずキーフレーム単位で切り出す
+        // ogg の muxer はカバー画像の映像ストリームを書けず失敗するため、カバー画像だけを除く
+        if (outExt == "ogg") {
+            args << "-map" << "0:V:0?" << "-map" << "0:a:0?";
+        }
         args << "-c" << "copy";
     }
 
