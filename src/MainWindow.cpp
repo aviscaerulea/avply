@@ -739,6 +739,14 @@ void MainWindow::requestSeek(qint64 ms)
 
 void MainWindow::issueSeek(qint64 ms)
 {
+    // 末尾で自動停止した後に末尾以降へシークすると、位置が変わらないのに VideoView の末尾停止フラグだけが
+    // 落ち、次の再生要求が先頭へ戻らなくなるため破棄する。
+    // 末尾の位置は QMediaPlayer と ffprobe の尺で数 ms ずれるため、短いほうと比べる
+    const qint64 endMs = qMin(m_videoView->position(), static_cast<qint64>(m_info.duration * 1000.0));
+    if (m_videoView->isPausedAtEnd() && ms >= endMs) {
+        m_pendingSeekMs = -1;
+        return;
+    }
     m_videoView->setPosition(ms);
     m_pendingSeekMs = -1;
     m_seekTimer.start();
