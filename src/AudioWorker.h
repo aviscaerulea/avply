@@ -147,6 +147,9 @@ private:
     // 書いた後は m_lastOut を 0 に戻す
     void writePrerollSilence();
 
+    // sink 残量のうちプリロールを超える分を、入力側のフレーム数へ換算した値
+    qint64 excessInputFrames() const;
+
     // DSP 済みサンプル（m_pendingTail と SpeechEnhancer の出力 FIFO）を sink の空きの分だけ書き込む
     void drainOutput();
 
@@ -245,6 +248,13 @@ private:
     // 空から鳴らし始める全起点（createAndStartSink / forceReset / reset / pauseOutput）で立て、
     // 次に受理したバッファの書き込み直前に writePrerollSilence を 1 回だけ呼んで落とす
     bool         m_prerollPending = false;
+    // シーク後の先頭切り詰め待ちフラグ
+    // reset() で立て、次に受理したバッファで m_trimFramesLeft を決めて落とす
+    bool         m_trimPending = false;
+    // シーク後に捨てる入力の残フレーム数
+    // sink に残る旧音声の後ろへ新位置の音声を続けると、残量の分だけ音声が映像より遅れ、流入と消費が
+    // 均衡する定常再生では戻らない。シークを重ねるたびに積み上がるため、超過分だけ新位置の先頭を捨てる
+    qint64       m_trimFramesLeft = 0;
     // SoundTouch インスタンス
     // start() スロットで生成して所属スレッド affinity を確定する
     std::unique_ptr<soundtouch::SoundTouch> m_stretch;

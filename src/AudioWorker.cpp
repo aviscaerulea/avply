@@ -186,6 +186,14 @@ void AudioWorker::writePrerollSilence()
     std::fill(m_lastOut.begin(), m_lastOut.end(), 0.0f);
 }
 
+qint64 AudioWorker::excessInputFrames() const
+{
+    const qint64 queued = m_sink->bufferSize() - m_sink->bytesFree();
+    const qint64 excess = queued - m_format.bytesForDuration(kPrerollMs * 1000);
+    if (excess <= 0) return 0;
+    return static_cast<qint64>(m_format.framesForBytes(static_cast<qint32>(excess)) * m_appliedRate);
+}
+
 void AudioWorker::writeFadeOutRamp()
 {
     if (!m_sink || !m_sinkDev) return;
@@ -297,14 +305,22 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
     if (buf.format().sampleFormat() != QAudioFormat::Float) return;
 
     const int channels = m_format.channelCount();
-    const qsizetype inFrames = buf.frameCount();
+    qsizetype inFrames = buf.frameCount();
     if (inFrames <= 0) return;
 
     // リセット後の最初のバッファの直前にプリロールを置く（理由は m_prerollPending のコメント）
     if (m_prerollPending) {
         writePrerollSilence();
         m_prerollPending = false;
+        m_trimFramesLeft = m_trimPending ? excessInputFrames() : 0;
+        m_trimPending = false;
     }
+
+    const qsizetype trimmed = std::min<qsizetype>(m_trimFramesLeft, inFrames);
+    m_trimFramesLeft -= trimmed;
+    inFrames -= trimmed;
+    if (inFrames <= 0) return;
+    const float* in = buf.constData<float>() + trimmed * channels;
 
     // フェールセーフ：連続 underrun 時の蓄積暴走を抑止する
     // sink への書き戻し失敗が続くと SoundTouch 内出力キュー (numSamples)、SpeechEnhancer の
@@ -342,14 +358,14 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
     // バイパス時は decoder 出力をそのまま、非バイパス時は SoundTouch で時間圧縮した出力を投入する。
     // SpeechEnhancer は ON なら 10ms フレーム単位に蓄積して APM で処理し、OFF なら素通しで、出力 FIFO へ積む
     if (bypass) {
-        m_enhancer->pushInterleaved(buf.constData<float>(), inFrames);
+        m_enhancer->pushInterleaved(in, inFrames);
     }
     else {
         // SoundTouch に入力サンプルを投入し、time-stretched 出力を全量取り出して enhancer へ渡す。
         // 出力は tempo に応じて入力 frame 数 / tempo 程度のフレーム数になる。
         // 取り出しは received == 0 まで繰り返す。sink の空きとは独立に全量を enhancer へ移し、
         // sink への書き込みはステージ 3 の enhancer 出力ドレインに一本化する
-        m_stretch->putSamples(buf.constData<float>(), static_cast<uint>(inFrames));
+        m_stretch->putSamples(in, static_cast<uint>(inFrames));
 
         // receiveSamples 1 回あたりの取り出し上限フレーム数
         // 4096 ≒ 85ms@48kHz。大きすぎると 1 ループが長くなり粒度が落ちる
@@ -582,6 +598,7 @@ void AudioWorker::reset(qint64 targetMs)
     writeFadeOutRamp();
     // 新位置の最初のバッファの直前にプリロールを置き、以後の残量を前倒しに保つ
     m_prerollPending = true;
+    m_trimPending = true;
 }
 
 void AudioWorker::pauseOutput()
