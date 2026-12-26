@@ -130,7 +130,7 @@ ctest は逐次実行する（`-j` 未指定）。その理由は `build-and-tes
 対応拡張子の一覧は README の「対応ファイル形式」節が正だ。
 「動画か音声のみか」は `MainWindow::isAudioOnly()` で判定する。
 対応音声拡張子は中身に関わらず音声扱いに倒す。mp3 等は ID3v2 APIC（アルバムアート）が `disposition.attached_pic` 付き video stream として ffprobe から返るため、ffprobe 結果だけで判定すると動画 UI に倒れてしまう。
-動画拡張子は ffprobe 結果（`VideoInfo.codec` と `width`）で判定する。中身が音声のみのコンテナ（例：mkv 内が音声のみ）はコンパクト UI へ追従する。
+動画拡張子は ffprobe 結果（`VideoInfo.codec` と `width`）で判定する。中身が音声のみのコンテナ（例：mkv 内が音声のみ）はコンパクト UI へ追従する。カバー画像（`attached_pic`）は映像とみなさない。
 
 ### コマ送りの末尾判定
 

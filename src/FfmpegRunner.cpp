@@ -85,13 +85,15 @@ VideoInfo parseProbeJson(const QByteArray& jsonBytes, FfmpegResult& result)
     info.duration = jsonToDouble(fmt["duration"]);
 
     // 映像・音声ストリームの情報を取得（最初に見つかったものを採用）
+    // カバー画像（attached_pic）は映像とみなさない
     const QJsonArray streams = root["streams"].toArray();
     bool gotVideo = false;
     bool gotAudio = false;
     for (const QJsonValue& v : streams) {
         const QJsonObject s = v.toObject();
         const QString type = s["codec_type"].toString();
-        if (!gotVideo && type == "video") {
+        const bool isCover = s["disposition"].toObject()["attached_pic"].toInt() != 0;
+        if (!gotVideo && type == "video" && !isCover) {
             info.codec = s["codec_name"].toString();
             info.width = s["width"].toInt();
             info.height = s["height"].toInt();
