@@ -120,6 +120,11 @@ void WhisperEngine::transcribe(quint64 jobId, const QString& modelPath,
         return;
     }
 
+    if (abortCb(this)) {
+        emit finished(jobId, false);
+        return;
+    }
+
     // PCM を float 列の領域へ直接読む。一時バッファへ読んでから複製すると、長尺で PCM 全体の
     // 2 倍が一時的に常駐するためだ。PCM は抽出が終わった通常ファイルのため、サイズを事前に検証できる。
     // whisper_pcm_to_mel の n_samples が int のため、int に収まらない PCM（16kHz で約 37 時間超）は認識できず拒否する。
@@ -149,6 +154,11 @@ void WhisperEngine::transcribe(quint64 jobId, const QString& modelPath,
             emit finished(jobId, false);
             return;
         }
+    }
+
+    if (abortCb(this)) {
+        emit finished(jobId, false);
+        return;
     }
 
     whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
