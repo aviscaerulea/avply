@@ -627,11 +627,7 @@ MainWindow::~MainWindow()
     // Encoder は親子破棄でも QProcess の dtor が kill+wait するが、
     // av1_nvenc が長く残るケースを考慮して先制 cancel を入れて終了応答性を確保する。
 
-    // Encoder 以外の子 QObject を先に静止させる
-    // m_encoder->waitForFinished はネストイベントループ相当の挙動となり、
-    // その間に他の子 QObject から queued/auto signal が MainWindow へ届くと
-    // 「メンバ破棄進行中の this にスロット呼び出し」という半壊状態が生じる。
-    // これを防ぐため、Encoder 待機より先にそれらの disconnect / cancel を済ませる
+    // Encoder 以外の子 QObject を先に静止させ、破棄中の this へシグナルが届く経路を断つ
     stopWaveformProcess();
     if (m_subtitleTranscriber) m_subtitleTranscriber->stop();
     if (m_thumbExtractor) m_thumbExtractor->cancelInflight(true);
@@ -1031,9 +1027,7 @@ void MainWindow::loadFile(const QString& rawPath, bool centerOnMonitor)
 
     // 旧 probe を破棄してから新規発行する。
     // 連続 D&D などで前ファイルの probe 結果が遅れて到着し、新ファイルの状態を上書きするのを防ぐ。
-    // メンバは破棄処理の前にローカルへ切り離す。waitForFinished 中のイベントループ再入で
-    // ネストした loadFile が m_probeProc を新プロセスへ差し替えても、
-    // 後続の破棄処理が旧プロセスだけを対象とし、稼働中の新 probe を巻き込まないため
+    // 破棄対象をローカルへ移し、メンバは先にクリアする
     if (m_probeProc) {
         QProcess* oldProbe = m_probeProc;
         m_probeProc = nullptr;
@@ -1046,9 +1040,8 @@ void MainWindow::loadFile(const QString& rawPath, bool centerOnMonitor)
         Ffmpeg::deleteWhenFinished(oldProbe);
     }
 
-    // 待機中の再入で新しいロードに追い越されていたら以降を放棄する。
-    // ここで probe を発行すると、ネストしたロードが発行済みの probe と二重になり、
-    // 後着の結果が先着の状態を上書きして表示と加工対象が食い違う
+    // waitForFinished は他のイベントを配送しないため、待機中に別の loadFile は割り込まない。
+    // 世代が進んでいた場合に probe を二重発行しないための保険
     if (gen != m_loadGeneration) return;
 
     const QString ffprobePath = Ffmpeg::ffprobePath(m_ffmpegPath);
@@ -2196,8 +2189,6 @@ void MainWindow::stopWaveformProcess()
     disconnect(m_waveformProc, nullptr, this, nullptr);
 
     // 削除対象パスをローカルに退避して即時クリアする
-    // waitForFinished 中にイベントループが回り別経路で startWaveformGeneration が走った場合、
-    // m_waveformProcOutPath を新値で上書きされる前に旧値を確保しておく
     const QString stalePath = m_waveformProcOutPath;
     m_waveformProcOutPath.clear();
 

@@ -428,9 +428,8 @@ private:
     QProcess* m_probeProc = nullptr;
 
     // loadFile の世代番号（呼び出しごとに加算）
-    // 旧 probe 破棄の waitForFinished(1000) はイベントループを再入させるため、
-    // その間に D&D / IPC 経由の loadFile が割り込み得る。待機明けに世代が進んでいたら
-    // 自分は追い越された古いロードなので、以降の処理を放棄して新しいロードへ全面的に譲る
+    // 追い越された古いロードの probe コールバックを無視するために使う。起動失敗の通知は
+    // QueuedConnection で遅れて届き、loadFile の旧 probe 破棄では止まらないためだ
     quint64 m_loadGeneration = 0;
 
     // 現在生成中プロセスの出力先 PNG パス。kill 時に部分書き込みファイルを削除するため保持する
