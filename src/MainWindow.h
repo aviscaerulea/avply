@@ -104,8 +104,7 @@ private:
     // 音声のみ扱い（プレビュー領域を省略し変換は libopus のみ）の判定
     // probe 未完了時は false（動画扱い）を返す。VideoInfo を probe 完了前に参照すると
     // 旧情報を流用してフリッカ要因になるため m_info.valid をガードに使う。
-    // 対応音声拡張子（mp3/wav/flac/ogg/opus）は ID3v2 APIC 等の埋め込み画像で
-    // attached_pic 付き video stream が返るため、中身ではなく拡張子で音声側へ倒す。
+    // 対応音声拡張子（mp3/wav/flac/ogg/opus）は中身に関わらず拡張子で音声側へ倒す。
     // 動画拡張子（mp4/mkv/mov/avi/webm）は中身が音声のみのコンテナ（例：mkv 内音声のみ）
     // にも追従できるよう ffprobe 結果を見る
     bool isAudioOnly() const {
