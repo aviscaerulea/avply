@@ -744,6 +744,11 @@ void MainWindow::flushPendingSeek()
     issueSliderSeek(m_pendingSeekMs);
 }
 
+qint64 MainWindow::seekBasePosition() const
+{
+    return m_pendingSeekMs >= 0 ? m_pendingSeekMs : m_videoView->position();
+}
+
 void MainWindow::onPlayerPositionChanged(qint64 ms)
 {
     const double sec = ms / 1000.0;
@@ -776,6 +781,7 @@ void MainWindow::onStop()
     if (!m_info.valid) return;
 
     m_videoView->pause();
+    m_pendingSeekMs = -1;
     m_videoView->setPosition(0);
 
     m_inSet  = false;
@@ -1710,12 +1716,13 @@ void MainWindow::seekRelative(int deltaMs)
 {
     if (m_info.duration <= 0.0 || deltaMs == 0) return;
     const qint64 durationMs = static_cast<qint64>(m_info.duration * 1000.0);
-    const qint64 pos = m_videoView->position();
+    const qint64 pos = seekBasePosition();
     // 末尾で止まっているときの前方シークは何もしない。末尾へ丸めて setPosition を呼ぶと、位置が
     // 変わらないのに VideoView の末尾自動一時停止フラグだけが落ち、次の再生要求が先頭へ戻らなくなる
     //（stepFrame と同じ理由。VideoView::setPosition と play() のコメントを参照）
     if (deltaMs > 0 && pos >= durationMs) return;
     const qint64 newPos = qBound(qint64(0), pos + deltaMs, durationMs);
+    m_pendingSeekMs = -1;
     m_videoView->setPosition(newPos);
 }
 
@@ -1734,7 +1741,7 @@ void MainWindow::stepFrame(int dir)
     // position がコンテナ尺（映像終端より後）へ固定されるため、映像尺へクランプしてから逆算する。
     // クランプ後の idx は映像終端を指す。戻る入力を受けると最終フレームへ移る
     const qint64 videoDurationMs = static_cast<qint64>(m_info.videoDuration * 1000.0);
-    const qint64 pos = std::min(m_videoView->position(), videoDurationMs);
+    const qint64 pos = std::min(seekBasePosition(), videoDurationMs);
     const qint64 idx = static_cast<qint64>(std::floor(static_cast<double>(pos + 1) / frameMs));
     const double targetMs = (static_cast<double>(idx + dir) + 0.5) * frameMs;
     // 先頭より前・末尾以降へは移動しない。範囲外を丸めて setPosition を呼ぶと、位置が変わらないのに
@@ -1745,6 +1752,7 @@ void MainWindow::stepFrame(int dir)
 
     // コマ送りは静止画の確認操作のため、再生中なら先に一時停止する（MPC-HC・mpv と同じ挙動）
     m_videoView->pause();
+    m_pendingSeekMs = -1;
     m_videoView->setPosition(static_cast<qint64>(std::llround(targetMs)));
 }
 

@@ -286,6 +286,8 @@ private:
     void issueSliderSeek(qint64 ms);
     // 保留中のシーク要求があり、最小間隔の満了とフレーム到達の両方を満たしていれば発行する
     void flushPendingSeek();
+    // 相対シークの起点位置（ms）。保留中のシーク要求があればその目標、無ければ再生位置を返す
+    qint64 seekBasePosition() const;
 
     // 現在のシークスライダー位置から SeekPreview の表示位置を更新する
     void updateSeekPreviewPosition(int x);
