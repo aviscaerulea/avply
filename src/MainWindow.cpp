@@ -219,7 +219,10 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
         if (m_wasPlayingBeforeDrag) m_videoView->pause();
     });
     connect(m_seekSlider, &RangeSlider::dragEnded, this, [this]() {
-        if (m_wasPlayingBeforeDrag) m_videoView->play();
+        if (m_wasPlayingBeforeDrag) {
+            issuePendingSeekNow();
+            m_videoView->play();
+        }
     });
 
     // --- シークバーホバープレビュー（MPC-HC 風） ---
@@ -253,7 +256,10 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
     m_playPauseBtn->setIcon(m_iconPlay);
     m_playPauseBtn->setIconSize(iconImgSize);
     connect(m_playPauseBtn, &QPushButton::clicked, this, [this]() {
-        if (m_info.valid) m_videoView->togglePlay();
+        if (m_info.valid) {
+            issuePendingSeekNow();
+            m_videoView->togglePlay();
+        }
     });
     connect(m_videoView, &VideoView::playbackStateChanged,
             this, [this](bool playing) {
@@ -746,6 +752,11 @@ void MainWindow::flushPendingSeek()
     if (m_pendingSeekMs < 0) return;
     if (m_seekTimer.isActive() || m_seekAwaitingFrame) return;
     issueSeek(m_pendingSeekMs);
+}
+
+void MainWindow::issuePendingSeekNow()
+{
+    if (m_pendingSeekMs >= 0) issueSeek(m_pendingSeekMs);
 }
 
 qint64 MainWindow::seekBasePosition() const
@@ -1621,7 +1632,10 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         }
         // オートリピートは消費だけして処理しない（冒頭コメントのトグル系キーの契約）
         if (ke->isAutoRepeat()) return true;
-        if (m_info.duration > 0.0) m_videoView->togglePlay();
+        if (m_info.duration > 0.0) {
+            issuePendingSeekNow();
+            m_videoView->togglePlay();
+        }
         return true;
     }
     case Qt::Key_Up:

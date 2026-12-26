@@ -289,6 +289,9 @@ private:
     void issueSeek(qint64 ms);
     // 保留中のシーク要求があり、最小間隔の満了とフレーム到達の両方を満たしていれば発行する
     void flushPendingSeek();
+    // 保留中のシーク要求があれば、間隔とフレーム到達を待たずに発行する
+    // 再生を再開する操作の直前に呼び、古い位置の音声が鳴るのを防ぐ
+    void issuePendingSeekNow();
     // 相対シークの起点位置（ms）。保留中のシーク要求があればその目標、無ければ再生位置を返す
     qint64 seekBasePosition() const;
 
@@ -462,6 +465,7 @@ private:
     // シーク要求のスロットル（シークバーのドラッグ、キーの長押し、ホイールの連続入力を間引く）
     // 次のシークは、最小間隔 m_seekTimer の満了と、直前シークの映像フレーム到達の両方を待って発行する。
     // フレームが届かない場合（映像の終端より後ろへのシーク等）は m_seekFrameTimeout で待ちを打ち切る
+    // 再生を再開する操作では、待たずに最終値を発行する（issuePendingSeekNow）
     QTimer  m_seekTimer;
     QTimer  m_seekFrameTimeout;
     qint64  m_pendingSeekMs = -1;
