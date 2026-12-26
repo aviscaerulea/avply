@@ -125,7 +125,9 @@ void Encoder::encode(const EncodeParams& params)
             args << "-vn";
         }
 
-        args << "-c:a" << "libopus"
+        // libopus は 5.1(side) などの配置を受け付けないため、受け付ける配置へ揃える
+        args << "-af" << "aformat=channel_layouts=7.1|6.1|5.1|5.0|quad|3.0|stereo|mono"
+             << "-c:a" << "libopus"
              << "-b:a" << "96k";
     }
     else {
