@@ -152,12 +152,16 @@ void SubtitleTranscriber::startExtract()
     connect(m_proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, [this](int code, QProcess::ExitStatus status) {
         const bool ok = (status == QProcess::NormalExit && code == 0 && QFile::exists(m_pcmPath));
+        m_extractIncomplete = Ffmpeg::hasDemuxError(QString::fromUtf8(m_proc->readAllStandardOutput()));
         m_proc->deleteLater();
         m_proc = nullptr;
         if (!ok) {
             qWarning() << "SubtitleTranscriber: 音声抽出に失敗 exit=" << code << m_mediaPath;
             finish(false);
             return;
+        }
+        if (m_extractIncomplete) {
+            qWarning() << "SubtitleTranscriber: 入力の読み取りエラーで音声抽出が途中で終了:" << m_mediaPath;
         }
         startRecognize();
     });
@@ -199,7 +203,7 @@ void SubtitleTranscriber::onEngineProgress(quint64 jobId, int percent)
 void SubtitleTranscriber::onEngineFinished(quint64 jobId, bool ok)
 {
     if (jobId != m_jobId) return;
-    finish(ok);
+    finish(ok && !m_extractIncomplete);
 }
 
 void SubtitleTranscriber::releaseProcess()

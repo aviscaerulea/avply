@@ -1,4 +1,5 @@
 #include "Encoder.h"
+#include "FfmpegRunner.h"
 #include <QDebug>
 #include <QStringList>
 #include <QRegularExpression>
@@ -286,7 +287,7 @@ void Encoder::onProcessFinished(int exitCode, QProcess::ExitStatus status)
     }
 
     // ffmpeg は入力の読み取りエラーでも、そこまでの分を書いて exit 0 で終わる
-    if (m_outputTail.contains(QLatin1String("Error during demuxing"))) {
+    if (Ffmpeg::hasDemuxError(m_outputTail)) {
         cleanupTemp();
         emit finished(false, m_params.outputPath,
                       withOutputTail("入力ファイルの読み取り中にエラーが発生したため、出力が途中で切れています"));

@@ -54,6 +54,11 @@ namespace Ffmpeg {
     // kill 後に終了を確認できないプロセスはこの関数で手放す
     void deleteWhenFinished(QProcess* proc);
 
+    // 入力の読み取りが途中で止まったかの判定
+    // ffmpeg は入力の読み取りエラーでも、そこまでの分を書いて exit 0 で終わるため、出力の文言で判定する。
+    // output は ffmpeg の標準エラー出力で、理由（I/O エラー、データ破損）は区別しない
+    bool hasDemuxError(const QString& output);
+
     // ffprobe で動画情報を非同期取得する
     // QProcess は parent の子として生成され、完了時に callback を呼んだ後 deleteLater される。
     // 戻り値は呼び出し側で保持し、新ファイル読込時の kill キャンセル用ハンドルとして使う

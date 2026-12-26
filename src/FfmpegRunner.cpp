@@ -13,6 +13,8 @@ namespace Ffmpeg {
 
 namespace {
 
+constexpr const char* kDemuxErrorText = "Error during demuxing";
+
 // JSON 値を double として取り出す
 // ffprobe は通常 bit_rate / sample_rate 等を文字列で返すが、
 // 一部のソース・コーデックでは数値型で返ることがある。
@@ -144,6 +146,11 @@ void deleteWhenFinished(QProcess* proc)
     QObject::connect(proc,
         QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
         proc, &QObject::deleteLater);
+}
+
+bool hasDemuxError(const QString& output)
+{
+    return output.contains(QLatin1String(kDemuxErrorText));
 }
 
 QProcess* probeAsync(

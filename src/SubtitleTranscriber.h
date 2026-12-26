@@ -22,8 +22,9 @@ class WhisperEngine;
 // 中間 PCM は %TEMP% 直下にハッシュ名で置く。認識は全サンプルをメモリへ載せてから走るため、
 // 起動直後にファイルを閉じる。エンジンがファイルを掴み続けて停止時の削除を妨げることはない。
 //
-// 失敗（ffmpeg の異常終了、モデルのロード失敗、PCM の読み込み失敗）は avply.log へ警告を残し、
-// finished(false) で呼び出し側へ通知する。それまでに通知したキューは有効なまま残り、
+// 失敗（ffmpeg の異常終了、入力の読み取りエラー、モデルのロード失敗、PCM の読み込み失敗）は
+// avply.log へ警告を残し、finished(false) で呼び出し側へ通知する。読み取りエラーのときは、読めた範囲の
+// 認識を続けてから失敗とし、キャッシュを作らない。それまでに通知したキューは有効なまま残り、
 // 呼び出し側が破棄しない限り表示に使える。再試行はしない。
 class SubtitleTranscriber : public QObject {
     Q_OBJECT
@@ -108,6 +109,7 @@ private:
     QString       m_pcmPath;
     QString       m_cachePath;
     QProcess*     m_proc = nullptr;
+    bool          m_extractIncomplete = false;
     SubtitleTrack m_track;
 
     // 認識エンジンとその専用スレッド
