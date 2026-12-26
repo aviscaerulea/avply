@@ -63,7 +63,6 @@ protected:
             }
             m_phase += m_phaseStep;
             // 連続稼働時の精度劣化を防ぐため while で 2π 周期に正規化する。
-            // if 1 回だけだと frames が 2π/phaseStep を跨ぐ要求で残留が累積する
             while (m_phase >= 2.0 * M_PI) m_phase -= 2.0 * M_PI;
         }
 
