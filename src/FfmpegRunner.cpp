@@ -42,7 +42,7 @@ double streamDuration(const QJsonObject& stream)
     const double direct = jsonToDouble(stream["duration"]);
     if (direct > 0.0) return direct;
 
-    // タグ名は muxer により大小文字が揺れるため、時分秒形式に合致する最初のタグを採る
+    // タグ名は muxer により大小文字が揺れるため、大小文字を区別せず DURATION を探し、値が時分秒形式のときだけ採る
     const QJsonObject tags = stream["tags"].toObject();
     static const QRegularExpression re(
         R"(^(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)$)");
