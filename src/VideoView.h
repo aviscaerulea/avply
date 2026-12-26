@@ -150,9 +150,9 @@ private:
     // マウスクリックでの再生トグル許可フラグ
     bool m_interactive = true;
 
-    // 末尾到達時の自動 pause 再入防止フラグ
-    // pause() は非同期完了のため、直後の positionChanged で isPlaying() がまだ true を
-    // 返す場合がある。フラグで一度だけ pause を発火させ、ソース切替時にリセットする
+    // 末尾到達で自動 pause したままかを示すフラグ
+    // EndOfMedia ハンドラが立て、同ハンドラの再入防止、play() の先頭再生の判定、isPausedAtEnd() に使う。
+    // Paused 以外への状態遷移、ソース切替、クリア、setPosition によるシークで解除する
     bool m_pausingAtEnd = false;
 
     // デフォルト出力デバイス切替の検知用
