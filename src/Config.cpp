@@ -13,16 +13,6 @@
 
 namespace {
 
-// セクションヘッダ行か判定し、セクション名を抽出する
-// [section] 形式に一致した場合のみ true を返す
-bool parseSection(const QString& line, QString& section)
-{
-    const QString trimmed = line.trimmed();
-    if (!trimmed.startsWith('[') || !trimmed.endsWith(']')) return false;
-    section = trimmed.mid(1, trimmed.size() - 2).trimmed();
-    return !section.isEmpty();
-}
-
 // 値文字列からクォート外の行末コメントを切り捨てる
 // TOML 慣習で `speed = 1.25  # コメント` を許容する。
 // クォート内の `#` はリテラルとして保持する（パス等での誤切断を防ぐ）。
@@ -52,6 +42,18 @@ QString stripInlineComment(const QString& raw)
         qWarning() << "Config: unclosed quote detected in value:" << raw;
     }
     return raw;
+}
+
+// セクションヘッダ行か判定し、セクション名を抽出する
+// [section] 形式（行末コメントを許容）に一致した場合のみ true を返す
+bool parseSection(const QString& line, QString& section)
+{
+    const QString trimmed = line.trimmed();
+    if (!trimmed.startsWith('[')) return false;
+    const QString header = stripInlineComment(trimmed);
+    if (!header.endsWith(']')) return false;
+    section = header.mid(1, header.size() - 2).trimmed();
+    return !section.isEmpty();
 }
 
 // key = "value" 形式の 1 行を解釈する
