@@ -24,6 +24,7 @@ void logToQt(ggml_log_level level, const char* text, void* /*user*/)
 
 // ggml のバックエンド DLL を 1 回だけ読み込み、結果をログへ残す
 // ggml_backend_load_all_from_path() に exe と同階層のディレクトリを渡し、そこの ggml-*.dll だけを走査する。
+// 環境変数 GGML_BACKEND_PATH があれば、ggml はそれが指す DLL も追加で読み込む（ggml の仕様で、引数では止められない）。
 // 引数なしの ggml_backend_load_all() はカレントディレクトリも探索先に加える。エクスプローラから
 // メディアを開くとカレントディレクトリはメディアのフォルダになり、そこに置かれた ggml-*.dll を
 // 読み込んでしまう（DLL プランティング）ため使わない。パスは UTF-8 で渡す（ggml が UTF-16 へ変換する）。

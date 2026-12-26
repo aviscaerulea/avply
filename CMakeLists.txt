@@ -183,7 +183,7 @@ if(WIN32)
 endif()
 
 # whisper / ggml の DLL を実行ファイルと同じディレクトリへ配置する
-# WhisperEngine は ggml_backend_load_all_from_path() にこのディレクトリを渡し、ここの ggml-*.dll だけを
+# WhisperEngine は ggml_backend_load_all_from_path() にこのディレクトリを渡し、ここの ggml-*.dll を
 # バックエンドとして読み込む（カレントディレクトリは探索しない）。
 # ggml-cpu / ggml-vulkan はリンク対象ではなく実行時ロードのモジュールのため、
 # windeployqt にも $<TARGET_RUNTIME_DLLS> にも拾われない。明示コピーが要る

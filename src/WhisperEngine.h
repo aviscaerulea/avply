@@ -16,9 +16,9 @@ struct whisper_state;
 // ファイルを切り替えるたびの再ロードを避ける狙いだ。解放は releaseModel() の明示呼び出しに限る
 // （モデルは数百 MB〜1GB を占めるため、字幕 OFF で返す）。
 //
-// ggml のバックエンドは初回ロード時に ggml_backend_load_all_from_path() が exe と同階層の ggml-*.dll
-// だけから読み込む（カレントディレクトリは探索しない）。ggml-vulkan.dll があり Vulkan 対応ドライバが
-// あれば GPU、無ければ CPU で動く。
+// ggml のバックエンドは初回ロード時に ggml_backend_load_all_from_path() が、exe と同階層の ggml-*.dll と、
+// 環境変数 GGML_BACKEND_PATH があればそれが指す DLL を読み込む（カレントディレクトリは探索しない）。
+// ggml-vulkan.dll があり Vulkan 対応ドライバがあれば GPU、無ければ CPU で動く。
 // モデルパスは UTF-8 で渡してよい（whisper.cpp が MSVC 向けに UTF-16 へ変換して開く）
 class WhisperEngine : public QObject {
     Q_OBJECT
