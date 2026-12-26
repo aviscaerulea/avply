@@ -93,6 +93,8 @@ scoop install aviscaerulea/avply
 
 - レジストリの `HKCU\Software\avply`：右クリックメニューで変更した設定（最前面表示など）
 - フォルダ `%LOCALAPPDATA%\avply`：認識した字幕（動画の発言の書き起こし）などのキャッシュ
+- フォルダ `%TEMP%` の `avply_wave_*.png`：シークバーに重ねる波形のキャッシュ
+- Scoop で入れた場合は、フォルダ `%USERPROFILE%\scoop\persist\avply`（Scoop の既定の場所）：設定ファイルと字幕のモデル（既定のモデルで約 574MB）
 
 ## 使い方
 

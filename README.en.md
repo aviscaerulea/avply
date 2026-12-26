@@ -97,6 +97,8 @@ The following remain even after removing the app. Delete each of them if you no 
 
 - Registry key `HKCU\Software\avply`: settings changed from the right-click menu (such as always-on-top)
 - Folder `%LOCALAPPDATA%\avply`: caches, including recognized subtitles (transcripts of what is said in your videos)
+- Files `avply_wave_*.png` in `%TEMP%`: cached waveforms drawn over the seek bar
+- If installed from Scoop, folder `%USERPROFILE%\scoop\persist\avply` (Scoop's default location): settings files and the subtitle model (about 574MB for the default model)
 
 ## Usage
 
