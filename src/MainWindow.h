@@ -346,7 +346,8 @@ private:
     // 0〜99 は生成中、100 は完了。認識エンジンの進捗通知をそのまま入れる
     int m_subtitlePercent = -1;
 
-    // 字幕生成が失敗した（finished(false)）。stop で false に戻す
+    // 字幕を出せない失敗状態（ERR 表示）。生成の失敗のほか、モデルの取得失敗、
+    // 取得中でないときのモデル不在、ffmpeg 不在でも立てる。stop で false に戻す
     bool m_subtitleFailed = false;
 
     // モデル取得の進捗（%）。-1 は取得していない状態で、0〜100 が取得中
