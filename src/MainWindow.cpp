@@ -2023,7 +2023,7 @@ void MainWindow::validateFfmpegPath()
 {
     if (isFfmpegAvailable()) return;
 
-    // 変換ボタンの活性は setUiEnabled が QFile::exists で都度判定するためここでは状態を持たない
+    // 変換メニューの活性は setUiEnabled が QFile::exists で都度判定するためここでは状態を持たない
     QMessageBox::warning(this, "設定エラー",
         "ffmpeg.exe のパスが見つかりません。\n"
         "実行ファイルと同階層の avply.toml に\n"

@@ -196,7 +196,7 @@ QProcess* probeAsync(
 bool checkAv1Nvenc(const QString& ffmpegPath)
 {
     // 結果をプロセス内でキャッシュする
-    // -encoders 列挙の結果は ffmpeg バイナリ固定の機能なので変換ボタン押下のたびに呼ぶ必要はない。
+    // -encoders 列挙の結果は ffmpeg バイナリ固定の機能なので変換のたびに列挙し直す必要はない。
     // タイムアウトも 5 秒に短縮して AV ソフト等で ffmpeg が応答しない場合の UI 凍結を抑える
     static QString cachedPath;
     static bool cachedResult = false;
