@@ -2308,9 +2308,12 @@ void MainWindow::requestHoverThumbnail()
     const int target = m_hoverPendingSec;
     m_thumbExtractor->request(target,
         [this, target](bool ok, const QPixmap& pix) {
-        // ok=false は走行中ガードまたは起動失敗。走行中ガード時はそのジョブの完走 callback から
-        // 再 request されるため、ここからの追加チェインは行わない
-        if (!ok) return;
+        // ok=false は走行中ガード、起動失敗、映像フレームの無い位置のいずれか。
+        // 抽出中に最新位置が移っていれば取り直す。同じ位置なら再要求しない
+        if (!ok) {
+            if (m_hoverPendingSec != target) requestHoverThumbnail();
+            return;
+        }
         if (!m_seekPreview->isVisible()) return;
 
         // 完走したサムネは常に表示する（MPC-HC 風：時刻は最新ホバー位置、サムネは多少遅れて追従）。

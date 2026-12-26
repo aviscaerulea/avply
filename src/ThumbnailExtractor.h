@@ -3,6 +3,7 @@
 #include <QPixmap>
 #include <QHash>
 #include <QList>
+#include <QSet>
 #include <QSize>
 #include <QString>
 #include <functional>
@@ -47,6 +48,7 @@ public:
     // キャッシュヒット時は同期的に callback(true, pix) を呼ぶ
     // ミス時は ffmpeg を起動し、終了時に callback を呼ぶ
     // 抽出抑止中（thumbSize 空）は callback(false, {}) を即時呼ぶ
+    // 映像フレームが無いと確定した秒も、ffmpeg を起動せず callback(false, {}) を即時呼ぶ
     // 走行中の前要求がある場合は完走優先で新規要求を即 callback(false, {}) で破棄する
     // 注意：callback はミス時に非同期発火するため、参照キャプチャは寿命に注意すること
     void request(int seconds,
@@ -79,6 +81,7 @@ private:
     QHash<int, QPixmap> m_cache;
     // LRU 順序：先頭が最新、末尾が古い。容量超過時に末尾を捨てる
     QList<int>          m_lru;
+    QSet<int> m_noFrameSecs;
 
     QProcess* m_proc        = nullptr;
 };

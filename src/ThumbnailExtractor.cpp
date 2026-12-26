@@ -24,6 +24,7 @@ void ThumbnailExtractor::setSource(const QString& ffmpegPath,
     cancelInflight(false);
     m_cache.clear();
     m_lru.clear();
+    m_noFrameSecs.clear();
 
     m_ffmpegPath = ffmpegPath;
     m_inputPath  = inputPath;
@@ -61,6 +62,11 @@ void ThumbnailExtractor::request(int seconds,
     QPixmap cached;
     if (getCache(seconds, cached)) {
         callback(true, cached);
+        return;
+    }
+
+    if (m_noFrameSecs.contains(seconds)) {
+        callback(false, QPixmap());
         return;
     }
 
@@ -129,6 +135,7 @@ void ThumbnailExtractor::request(int seconds,
         bool ok = false;
         if (exitOk) {
             const QByteArray bmpBytes = proc->readAllStandardOutput();
+            if (bmpBytes.isEmpty()) m_noFrameSecs.insert(seconds);
             QImage img;
             if (img.loadFromData(bmpBytes, "BMP")) {
                 pix = QPixmap::fromImage(std::move(img));
