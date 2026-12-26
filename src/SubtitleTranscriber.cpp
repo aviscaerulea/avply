@@ -145,6 +145,7 @@ void SubtitleTranscriber::startExtract()
     };
 
     m_proc = new QProcess(this);
+    QProcess* proc = m_proc;
     m_proc->setProcessChannelMode(QProcess::MergedChannels);
     connect(m_proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, [this](int code, QProcess::ExitStatus status) {
@@ -158,7 +159,8 @@ void SubtitleTranscriber::startExtract()
         }
         startRecognize();
     });
-    Ffmpeg::connectStartFailureGuard(m_proc, this, [this]() {
+    Ffmpeg::connectStartFailureGuard(m_proc, this, [this, proc]() {
+        if (m_proc != proc) return;
         m_proc = nullptr;
         qWarning() << "SubtitleTranscriber: ffmpeg の起動に失敗:" << m_params.ffmpegPath;
         finish(false);
