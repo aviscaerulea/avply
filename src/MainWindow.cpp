@@ -1738,7 +1738,10 @@ void MainWindow::seekRelative(int deltaMs)
     // 末尾で止まっているときの前方シークは何もしない。末尾へ丸めて setPosition を呼ぶと、位置が
     // 変わらないのに VideoView の末尾自動一時停止フラグだけが落ち、次の再生要求が先頭へ戻らなくなる
     //（stepFrame と同じ理由。VideoView::setPosition と play() のコメントを参照）
-    if (deltaMs > 0 && pos >= durationMs) return;
+    // 末尾停止時の位置は QMediaPlayer の尺で決まり、ffprobe の尺より短いことがあるため、フラグでも判定する。
+    // 保留中のシークがあるときは、起点が末尾ではなく保留値のため、位置だけで判定する
+    const bool stoppedAtEnd = m_pendingSeekMs < 0 && m_videoView->isPausedAtEnd();
+    if (deltaMs > 0 && (stoppedAtEnd || pos >= durationMs)) return;
     const qint64 newPos = qBound(qint64(0), pos + deltaMs, durationMs);
     requestSeek(newPos);
 }

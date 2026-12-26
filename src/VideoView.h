@@ -56,6 +56,9 @@ public:
 
     bool isPlaying() const;
 
+    // 末尾到達で自動停止したままかを返す
+    bool isPausedAtEnd() const { return m_pausingAtEnd; }
+
     // プレビュー領域へのマウスクリックでの再生トグルを許可するか設定する
     // 変換中などに UI 操作を抑止する用途。デフォルトは true（許可）
     void setInteractive(bool enabled);
