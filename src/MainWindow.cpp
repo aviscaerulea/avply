@@ -1270,6 +1270,9 @@ void MainWindow::onProbeFinished(const QString& path, const VideoInfo& info, boo
     if (!sc) return;
     const QRect geom = sc->availableGeometry();
 
+    // Qt は最大化中の resize を OS の最大化を解かずに適用し、縮んだまま元に戻せなくなる
+    if (isMaximized()) setWindowState(windowState() & ~Qt::WindowMaximized);
+
     if (isAudioOnly()) {
         // 音声専用：プレビュー領域がないため縦サイズを下部 UI 高に固定する
         // setFixedHeight は最小・最大の双方を同値に設定するため、Qt が WM_GETMINMAXINFO 経由で
