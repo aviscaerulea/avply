@@ -345,7 +345,7 @@ debounce は BT 接続シーケンス中の複数通知を 1 回へ集約する�
 `_mod` 名への上書き判定は `OutputNamer::isModName` が正だ。
 上書き時は `Encoder` が既存ファイルを `.avply.bak` へ退避してから一時ファイルを置換し、失敗時は退避から復元する。
 出力先が再生中のファイルと同一の場合、置換直前に `Encoder::releaseFileRequested` → `MainWindow::onEncoderReleaseFile` でプレイヤー・波形生成・サムネイル抽出・字幕生成のファイルハンドルを解放する。
-ハンドル解放の完了が非同期の可能性があるため、退避リネームは 100ms 間隔で最大 1 秒リトライする。
+ハンドル解放の完了が非同期の可能性があるため、退避リネームは 100ms 間隔で最大 10 回試行する。GUI thread を止める時間は `Encoder.cpp` の `kReplaceRetryCount` のコメントが正だ。
 
 ### ウィンドウ表示位置
 
