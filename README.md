@@ -255,6 +255,7 @@ avply 本体は GNU LGPL v3 で配布します。
 全文は同梱の `LICENSE`（LGPL v3）と `COPYING`（GPL v3）を参照してください。
 
 依存ライブラリのライセンス対応は以下のとおりです。
+SoundTouch、WebRTC Audio Processing、whisper.cpp の著作権表示とライセンス文は、配布 zip の `licenses` フォルダーに入れています。
 
 - Qt `v6.10`（LGPL v3）  
   DLL を動的リンクする。利用者は同名の DLL を差し替えて Qt を入れ替えられる。
@@ -263,10 +264,11 @@ avply 本体は GNU LGPL v3 で配布します。
   静的リンクのため、本体を LGPL v3 とすることで再リンク権を確保する。
 
 - WebRTC Audio Processing（BSD）  
-  静的リンクする。BSD は LGPL v3 と両立し、再配布上の追加義務は生じない。
+  静的リンクする。BSD は LGPL v3 と両立する。再配布には著作権表示とライセンス文の添付が要る。  
+  あわせて、abseil（Apache License 2.0）、RNNoise、PFFFT なども静的リンクする。
 
 - whisper.cpp（MIT）  
-  DLL を同梱する。MIT は LGPL v3 と両立し、再配布上の追加義務は生じない。
+  DLL を同梱する。MIT は LGPL v3 と両立する。再配布には著作権表示とライセンス文の添付が要る。
 
 - ffmpeg  
   外部プロセスとして呼び出すため、リンク関係は生じない。

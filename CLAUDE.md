@@ -52,6 +52,7 @@ meson compile -C builddir
 - `include/webrtc/`：`webrtc/` ツリーの全ヘッダ（`<webrtc/...>` 解決用）
 - `include/absl/`：abseil の全ヘッダ（公開 API が `"absl/..."` を transitively include する）
 - `lib/`：`builddir` 配下の全 `.a` を `.lib` へリネームして集約（`examples/` 配下は除外）
+- `licenses/`：本体と、静的ライブラリに入る第三者部品のライセンス文（リリースの zip の `licenses/` へ入る）
 
 `CMakeLists.txt` は `WEBRTC_APM_ROOT` 配下の `include/` と `include/webrtc/` を include パスへ追加し、`lib/*.lib` を一括リンクする。`timeGetTime`（rtc_base の `SystemTimeNanos`）依存のため `winmm` もリンクする。
 
