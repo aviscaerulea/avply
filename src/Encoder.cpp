@@ -244,6 +244,15 @@ void Encoder::onProcessFinished(int exitCode, QProcess::ExitStatus status)
         }
     };
 
+    auto withOutputTail = [this](QString detail) {
+        const QString tail = m_outputTail.trimmed();
+        if (!tail.isEmpty()) {
+            detail.append(QStringLiteral("\n----- ffmpeg 出力末尾 -----\n"));
+            detail.append(tail);
+        }
+        return detail;
+    };
+
     // ユーザ要求による中止：err を空文字で発火し呼び出し側でダイアログを抑制する
     if (m_cancelled) {
         cleanupTemp();
@@ -257,14 +266,8 @@ void Encoder::onProcessFinished(int exitCode, QProcess::ExitStatus status)
     }
     if (exitCode != 0) {
         cleanupTemp();
-        // ffmpeg 出力末尾を付加してデバッグ可能性を確保する
-        QString detail = QString("変換に失敗しました（終了コード：%1）").arg(exitCode);
-        const QString tail = m_outputTail.trimmed();
-        if (!tail.isEmpty()) {
-            detail.append(QStringLiteral("\n----- ffmpeg 出力末尾 -----\n"));
-            detail.append(tail);
-        }
-        emit finished(false, m_params.outputPath, detail);
+        emit finished(false, m_params.outputPath,
+                      withOutputTail(QString("変換に失敗しました（終了コード：%1）").arg(exitCode)));
         return;
     }
 
@@ -278,6 +281,14 @@ void Encoder::onProcessFinished(int exitCode, QProcess::ExitStatus status)
         cleanupTemp();
         emit finished(false, m_params.outputPath,
                       "出力にデータが含まれていません（指定区間に有効なストリームがない可能性があります）");
+        return;
+    }
+
+    // ffmpeg は入力の読み取りエラーでも、そこまでの分を書いて exit 0 で終わる
+    if (m_outputTail.contains(QLatin1String("Error during demuxing"))) {
+        cleanupTemp();
+        emit finished(false, m_params.outputPath,
+                      withOutputTail("入力ファイルの読み取り中にエラーが発生したため、出力が途中で切れています"));
         return;
     }
 
