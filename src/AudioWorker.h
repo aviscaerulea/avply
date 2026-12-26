@@ -10,6 +10,7 @@
 
 class QAudioSink;
 class QIODevice;
+class QTimer;
 
 namespace soundtouch { class SoundTouch; }
 
@@ -46,8 +47,9 @@ public slots:
     // 旧音声を滑らかに終わらせ、その後ろにプリロール（writePrerollSilence）を置く。
     // Qt の renderer はバッファを表示時刻に送出し先読みしないため、sink の残量は通常
     // プリロール（60ms）+ 1 バッファ分（コーデックにより 20〜100ms）だ。旧音声が続く時間は体感できない。
-    // 200ms の sink バッファはシーク直後や再生開始時のバースト吸収用で、定常再生では埋まらない
-    // （倍速時も SoundTouch 出力は sink 消費レートと均衡する）。バースト直後のシークでは
+    // 200ms の sink バッファはシーク直後や再生開始時のバースト吸収用で、等速と倍速の定常再生では埋まらない
+    // （倍速時も SoundTouch 出力は sink 消費レートと均衡する）。低速再生では 1 バッファの伸長後の長さが
+    // 200ms を超えて埋まることがあり、残りは m_drainTimer の周期で書き足す。バースト直後と低速再生中のシークでは
     // 旧音声が最大 200ms 残り得るが、シーク応答の遅れとして許容する（ユーザ判断）
     void reset(qint64 targetMs);
 
@@ -143,6 +145,15 @@ private:
     // 書いた後は m_lastOut を 0 に戻す
     void writePrerollSilence();
 
+    // DSP 済みサンプル（m_pendingTail と SpeechEnhancer の出力 FIFO）を sink の空きの分だけ書き込む
+    void drainOutput();
+
+    // 排出しきれない残りがあれば排出タイマーを動かし、無ければ止める
+    void updateDrainTimer();
+
+    // 排出タイマーの満了処理
+    void onDrainTimer();
+
     QAudioFormat m_format;
     // 音声強調 DSP（WebRTC APM ラッパ）
     // APM は ApplyConfig / ProcessStream / Initialize を同一スレッドから呼ぶ前提のため、
@@ -150,6 +161,7 @@ private:
     std::unique_ptr<SpeechEnhancer> m_enhancer;
     QAudioSink*  m_sink    = nullptr;
     QIODevice*   m_sinkDev = nullptr;
+    QTimer*      m_drainTimer = nullptr;
     // 現 sink の束縛先デフォルト出力デバイスの id
     // createAndStartSink が明示指定したデバイスの id を記録するため、常に実束縛先を指す。
     // switchToDefaultDevice はこれと現デフォルトを比較し、重複した sink 再生成を抑える
@@ -161,7 +173,7 @@ private:
     QByteArray   m_workBuf;
     // QAudioSink への partial write 残量バッファ（pre-volume / post-enhancer の状態で保持）
     // sink の bytesFree() 不足で書ききれなかった末尾サンプルを保持し、
-    // 次回 onAudioBuffer 冒頭で最優先に書き戻す。サンプル欠落（プチノイズ）を防ぐ。
+    // 次回の drainOutput の冒頭で最優先に書き戻す。サンプル欠落（プチノイズ）を防ぐ。
     // 音量は書き込み直前に最新値を適用するため、書き込み失敗から書き戻しの間に
     // ユーザが音量を変更しても旧音量のまま出力されることを避ける
     QByteArray   m_pendingTail;

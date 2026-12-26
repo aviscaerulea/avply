@@ -8,6 +8,7 @@
 #include <QByteArray>
 #include <QDateTime>
 #include <QThread>
+#include <QTimer>
 #include <QDebug>
 #include <SoundTouch.h>
 #include <algorithm>
@@ -39,6 +40,8 @@ constexpr int kPrerollMs = 60;
 constexpr int kDrainTailMarginMs = 20;
 // 終了時の drain 待ちのポーリング間隔（ms）
 constexpr int kDrainPollMs = 5;
+// 低速再生で sink に入り切らない残りを書き足す周期（ms）。sink の 200ms より十分に短くする
+constexpr int kDrainIntervalMs = 50;
 
 // ランプ長をフレーム数へ換算する
 static qsizetype rampFrames(const QAudioFormat& format)
@@ -73,6 +76,10 @@ void AudioWorker::start()
     // コンストラクタ側では生成せず必ず本スロット経由で生成する
     m_enhancer = std::make_unique<SpeechEnhancer>(
         m_format.sampleRate(), m_format.channelCount());
+
+    m_drainTimer = new QTimer(this);
+    m_drainTimer->setInterval(kDrainIntervalMs);
+    connect(m_drainTimer, &QTimer::timeout, this, &AudioWorker::onDrainTimer);
 
     // 所属スレッド（audio thread）で QAudioSink を生成して start する。
     // QAudioSink / QIODevice の thread affinity を所属スレッドで一貫させるため、
@@ -189,8 +196,8 @@ void AudioWorker::writeFadeOutRamp()
     const int    channels   = m_format.channelCount();
     const qint64 frameBytes = static_cast<qint64>(channels) * static_cast<qint64>(sizeof(float));
     const qsizetype frames  = rampFrames(m_format);
-    // sink の空きが足りなければランプを途中で打ち切る。残る段差は 1 バッファ分の減衰後の値で、
-    // 切断より小さい。空きが無い状況は sink 満杯（約 200ms の先行）に限られ稀だ
+    // drainOutput がランプ分の空きを残すため、通常は全長を書ける。
+    // 空きが足りなければ途中で打ち切り、残る段差は 1 バッファ分の減衰後の値で、切断より小さい
     const qsizetype writable = static_cast<qsizetype>(m_sink->bytesFree() / frameBytes);
     const qsizetype writeFrames = std::min(frames, writable);
     if (writeFrames <= 0) return;
@@ -331,12 +338,6 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
         m_firstBufferReported = false;
     }
 
-    // 統計集計用ローカル変数
-    qint64 totalInBytes  = 0;
-    qint64 totalOutBytes = 0;
-    int    underruns     = 0;
-    int    writes        = 0;
-
     // ステージ 1：raw サンプル（interleaved float）を SpeechEnhancer へ投入する。
     // バイパス時は decoder 出力をそのまま、非バイパス時は SoundTouch で時間圧縮した出力を投入する。
     // SpeechEnhancer は ON なら 10ms フレーム単位に蓄積して APM で処理し、OFF なら素通しで、出力 FIFO へ積む
@@ -365,6 +366,41 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
             m_enhancer->pushInterleaved(recv, static_cast<qsizetype>(received));
         }
     }
+
+    drainOutput();
+    updateDrainTimer();
+
+    // 診断ログ：1 秒ごとに集計（毎呼び出し underrun を出すと音飛びの体感悪化に繋がるため）。
+    // 周期 qInfo は OutputDebugString 同期 I/O で audio thread を数 ms ブロックするため
+    // qDebug に格下げし、リリースビルドでは QT_NO_DEBUG_OUTPUT で完全抑止できる位置付けにする。
+    // 集計変数はメンバ化し reset() でリセットすることで、シーク直後の集計区間が不正な長さに
+    // ならないようにする
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_statsWinStart == 0) m_statsWinStart = now;
+    if (now - m_statsWinStart >= 1000) {
+        qDebug() << "AudioWorker: 1s stats"
+                 << "in=" << (m_statsInBytes / 1024) << "KB"
+                 << "out=" << (m_statsOutBytes / 1024) << "KB"
+                 << "writes=" << m_statsWrites
+                 << "underruns=" << m_statsUnderruns
+                 << "pendingTail=" << m_pendingTail.size()
+                 << "bytesFree=" << m_sink->bytesFree()
+                 // 出力値は tempo ではなく入出力サンプル比（1/tempo）だ。
+                 // setTempo の適用結果を確認するための値で、tempo=1.5 なら約 0.667 になる
+                 << "ioRatio=" << m_stretch->getInputOutputSampleRatio();
+        m_statsWinStart  = now;
+        m_statsInBytes   = 0;
+        m_statsOutBytes  = 0;
+        m_statsWrites    = 0;
+        m_statsUnderruns = 0;
+    }
+}
+
+void AudioWorker::drainOutput()
+{
+    const int channels = m_format.channelCount();
+    const qint64 rampReserveBytes = static_cast<qint64>(rampFrames(m_format)) * channels
+                                  * static_cast<qint64>(sizeof(float));
 
     // 音量適用のラムダ
     // m_pendingTail / enhancer 出力のいずれも pre-volume（post-enhancer）として保持し、
@@ -403,10 +439,10 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
     };
 
     // sink の partial write 残量を最優先で flush する。
-    // 前回 onAudioBuffer で bytesFree() 不足により書ききれなかった末尾サンプルを保持しており、
+    // 前回の書き込みで bytesFree() 不足により書ききれなかった末尾サンプルを保持しており、
     // ここで書き戻すことでサンプル不連続点（プチノイズ）の発生を防ぐ
     if (!m_pendingTail.isEmpty()) {
-        const qint64 free = m_sink->bytesFree();
+        const qint64 free = m_sink->bytesFree() - rampReserveBytes;
         if (free <= 0) {
             // sink が満タンなのでドレインせず次回まで待つ（enhancer 出力 FIFO 側で滞留させる）
             return;
@@ -421,16 +457,16 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
         const qint64 toWrite = std::min<qint64>(alignedFree, m_pendingTail.size());
         const char*  outPtr  = applyVolume(m_pendingTail.constData(), toWrite);
         const qint64 written = m_sinkDev->write(outPtr, toWrite);
-        totalInBytes  += toWrite;
-        totalOutBytes += (written > 0 ? written : 0);
-        ++writes;
+        m_statsInBytes  += toWrite;
+        m_statsOutBytes += (written > 0 ? written : 0);
+        ++m_statsWrites;
         if (written < 0) {
             qWarning() << "AudioWorker: pendingTail write failed, discarding" << toWrite << "bytes";
             m_pendingTail.clear();
             return;
         }
         if (written == 0 && toWrite > 0) {
-            ++underruns;
+            ++m_statsUnderruns;
             return;
         }
         const qint64 consumed = written;
@@ -440,7 +476,7 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
             // 一部しか書けなかった分を先頭から除去して保持し、enhancer ドレインは次回まで持ち越す
             // pendingTail は pre-volume のまま remove するので、次回も最新音量が適用される
             m_pendingTail.remove(0, consumed);
-            ++underruns;
+            ++m_statsUnderruns;
             return;
         }
         m_pendingTail.clear();
@@ -457,7 +493,7 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
     }
     float* out = reinterpret_cast<float*>(m_workBuf.data());
     for (;;) {
-        const qint64 free = m_sink->bytesFree();
+        const qint64 free = m_sink->bytesFree() - rampReserveBytes;
         if (free <= 0) break;
 
         const qsizetype pulled = m_enhancer->pullInterleaved(out, kPullBatchFrames);
@@ -473,9 +509,9 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
         const qint64 toWrite = std::min<qint64>(alignedFree, outBytes);
         const char*  outPtr  = applyVolume(m_workBuf.constData(), toWrite);
         const qint64 written = m_sinkDev->write(outPtr, toWrite);
-        totalInBytes  += toWrite;
-        totalOutBytes += (written > 0 ? written : 0);
-        ++writes;
+        m_statsInBytes  += toWrite;
+        m_statsOutBytes += (written > 0 ? written : 0);
+        ++m_statsWrites;
         if (written < 0) {
             qWarning() << "AudioWorker: Stage 3 write failed, skipping";
             break;
@@ -493,39 +529,32 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
         if (consumed < outBytes) {
             m_pendingTail.append(m_workBuf.constData() + consumed,
                                  static_cast<qsizetype>(outBytes - consumed));
-            ++underruns;
+            ++m_statsUnderruns;
             break;
         }
     }
+}
 
-    // 診断ログ：1 秒ごとに集計（毎呼び出し underrun を出すと音飛びの体感悪化に繋がるため）。
-    // 周期 qInfo は OutputDebugString 同期 I/O で audio thread を数 ms ブロックするため
-    // qDebug に格下げし、リリースビルドでは QT_NO_DEBUG_OUTPUT で完全抑止できる位置付けにする。
-    // 集計変数はメンバ化し reset() でリセットすることで、シーク直後の集計区間が不正な長さに
-    // ならないようにする
-    m_statsInBytes   += totalInBytes;
-    m_statsOutBytes  += totalOutBytes;
-    m_statsWrites    += writes;
-    m_statsUnderruns += underruns;
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (m_statsWinStart == 0) m_statsWinStart = now;
-    if (now - m_statsWinStart >= 1000) {
-        qDebug() << "AudioWorker: 1s stats"
-                 << "in=" << (m_statsInBytes / 1024) << "KB"
-                 << "out=" << (m_statsOutBytes / 1024) << "KB"
-                 << "writes=" << m_statsWrites
-                 << "underruns=" << m_statsUnderruns
-                 << "pendingTail=" << m_pendingTail.size()
-                 << "bytesFree=" << m_sink->bytesFree()
-                 // 出力値は tempo ではなく入出力サンプル比（1/tempo）だ。
-                 // setTempo の適用結果を確認するための値で、tempo=1.5 なら約 0.667 になる
-                 << "ioRatio=" << m_stretch->getInputOutputSampleRatio();
-        m_statsWinStart  = now;
-        m_statsInBytes   = 0;
-        m_statsOutBytes  = 0;
-        m_statsWrites    = 0;
-        m_statsUnderruns = 0;
+void AudioWorker::updateDrainTimer()
+{
+    const bool remaining = !m_pendingTail.isEmpty() || m_enhancer->availableFrames() > 0;
+    if (!remaining) {
+        m_drainTimer->stop();
+        return;
     }
+    if (!m_drainTimer->isActive()) m_drainTimer->start();
+}
+
+void AudioWorker::onDrainTimer()
+{
+    const bool writable = m_sinkDev && !isSinkUnhealthy(m_sink)
+        && !m_suspended && !m_pausedGate && !m_prerollPending;
+    if (!writable) {
+        m_drainTimer->stop();
+        return;
+    }
+    drainOutput();
+    updateDrainTimer();
 }
 
 void AudioWorker::reset(qint64 targetMs)
@@ -663,6 +692,7 @@ void AudioWorker::teardown()
     // QAudioSink は audio thread で生成しているため GUI thread からの delete は thread affinity 違反になる。
     // null 化だけで delete を残すと実破棄が ~VideoView の親子連鎖（GUI thread）に乗ってしまうため、
     // ここで delete まで完結させる
+    m_drainTimer->stop();
     if (m_sink) {
         // 再生中の終了で sink に残る波形を任意点で切らないよう、無音ランプを書き足してから
         // 鳴り終わるまで待つ（シーク時と同じ方式）。切断の段差は「パツッ」というクリックになる。
