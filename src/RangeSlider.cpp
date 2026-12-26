@@ -42,7 +42,6 @@ void RangeSlider::setRangeMarkers(double inRatio, double outRatio)
 {
     m_inRatio  = std::clamp(inRatio, 0.0, 1.0);
     m_outRatio = std::clamp(outRatio, 0.0, 1.0);
-    if (m_outRatio < m_inRatio) std::swap(m_inRatio, m_outRatio);
     m_hasRange = true;
     update();
 }

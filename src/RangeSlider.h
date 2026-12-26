@@ -24,6 +24,7 @@ public:
     QSize minimumSizeHint() const override;
 
     // 区間マーカーを設定する。inRatio / outRatio は 0.0〜1.0
+    // 開始が終了より後ろのときは、区間を描かない
     void setRangeMarkers(double inRatio, double outRatio);
 
     // マーカーをクリアして区間描画を停止する
