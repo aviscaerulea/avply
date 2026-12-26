@@ -16,7 +16,6 @@ struct EncodeParams {
     QString outputPath;
     double inSec = 0.0;        // カット開始位置（秒）
     double outSec = 0.0;       // カット終了位置（秒）
-    int inputWidth = 0;        // 入力映像の幅（QWXGA 超判定に使用）
     bool hasVideo = true;      // 入力に映像ストリームを含むか（false なら音声のみ）
     bool allowOverwrite = false; // 出力先が既存でも置換上書きを許可する（入力名が _mod 形式のとき）
 };

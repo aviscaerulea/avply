@@ -146,7 +146,7 @@ ctest は逐次実行する（`-j` 未指定）。その理由は `build-and-tes
   - GOP 120 フレーム（30fps 想定で 4 秒間隔のキーフレーム）
   - spatial-aq 有効（フラット領域・テキストのビット配分改善）
   - libopus 96kbps
-  - QWXGA（幅 2048px）超の場合は `scale=2048:-2`
+  - QWXGA（幅 2048px）超の場合は幅 2048px へ縮小（`scale`）。幅は回転メタデータの適用後の値（`iw`）で判定
   - 4:2:0 以外の入力は 8bit / 10bit を保って 4:2:0 へ変換（`format=nv12|yuv420p|p010le`、av1_nvenc の制約）
   - `-hwaccel cuda` で HW デコードを有効化
 - 音声のみ：
