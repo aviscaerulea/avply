@@ -201,7 +201,7 @@ private:
     void updateVolumeDisplay();
 
     // 「開く...」ダイアログの初期ディレクトリを返す
-    // 動画読込済なら同フォルダ、未読込なら %USERPROFILE%
+    // 現在ファイル（ffprobe が失敗したものを含む）があれば同じフォルダ、なければ %USERPROFILE%
     QString openDialogStartDir() const;
 
     // アプリケーション全体のキー入力を捕捉して再生・シーク・トリム区間・ファイル切替の各操作に変換する
