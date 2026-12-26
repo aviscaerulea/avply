@@ -410,7 +410,7 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
                          + "/subtitles";
 
     // g キーの「起動時デフォルトへ復元」で参照するスナップショット
-    // 以降にユーザ操作で m_playbackRate / m_volume / Settings 値が変わっても、ここの値は維持する
+    // 以降にユーザ操作で m_playbackRate / m_volume が変わっても、ここの値は維持する
     m_initialPlaybackRate = m_playbackRate;
     m_initialVolume       = m_volume;
 
