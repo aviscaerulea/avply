@@ -93,8 +93,10 @@ scoop install aviscaerulea/avply
 
 #### Uninstall
 
-Even after removing the app, the settings changed from the right-click menu (such as always-on-top) remain in the registry under `HKCU\Software\avply`.
-To remove them completely, delete that key with the Registry Editor.
+The following remain even after removing the app. Delete each of them if you no longer need it.
+
+- Registry key `HKCU\Software\avply`: settings changed from the right-click menu (such as always-on-top)
+- Folder `%LOCALAPPDATA%\avply`: caches, including recognized subtitles (transcripts of what is said in your videos)
 
 ## Usage
 
