@@ -97,8 +97,11 @@ void Encoder::encode(const EncodeParams& params)
         args << "-hwaccel" << "cuda";
     }
 
-    args << "-ss" << QString::number(params.inSec, 'f', 3)
-         << "-i" << params.inputPath
+    // B フレームを含む AVI では先頭への入力シークが失敗し、次のキーフレームから出力されるため、0 のときは付けない
+    if (params.inSec > 0.0) {
+        args << "-ss" << QString::number(params.inSec, 'f', 3);
+    }
+    args << "-i" << params.inputPath
          << "-t" << QString::number(m_totalDuration, 'f', 3);
 
     if (params.mode == EncodeMode::Reencode) {
