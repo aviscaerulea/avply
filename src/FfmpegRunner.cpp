@@ -220,10 +220,13 @@ bool checkAv1Nvenc(const QString& ffmpegPath)
         return false;
     }
 
-    cachedResult = proc->readAllStandardOutput().contains("av1_nvenc");
-    cachedPath = ffmpegPath;
+    const bool available = proc->readAllStandardOutput().contains("av1_nvenc");
+    if (proc->exitStatus() == QProcess::NormalExit && proc->exitCode() == 0) {
+        cachedResult = available;
+        cachedPath = ffmpegPath;
+    }
     proc->deleteLater();
-    return cachedResult;
+    return available;
 }
 
 QString ffprobePath(const QString& ffmpegPath)

@@ -65,7 +65,8 @@ namespace Ffmpeg {
 
     // av1_nvenc エンコーダが利用可能か確認する
     // ffmpegPath を `-encoders` で同期実行し、結果をプロセス内でキャッシュする。
-    // タイムアウト（5 秒）時はキャッシュ汚染を避けるため false を返すのみでキャッシュしない
+    // タイムアウト（5 秒）時は false を返す。タイムアウトと ffmpeg の異常終了（クラッシュ、非 0 終了）の
+    // 結果はキャッシュせず、次の呼び出しで判定し直す
     bool checkAv1Nvenc(const QString& ffmpegPath);
 
     // ffmpeg パスから ffprobe パスを生成する（同一ディレクトリを想定）
