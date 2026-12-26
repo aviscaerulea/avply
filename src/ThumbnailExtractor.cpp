@@ -101,8 +101,11 @@ void ThumbnailExtractor::request(int seconds,
     if (!m_hwaccel.isEmpty() && m_hwaccel.compare("none", Qt::CaseInsensitive) != 0) {
         args << "-hwaccel" << m_hwaccel;
     }
+    // B フレームを含む AVI では入力側の -ss 0 が失敗し、次のキーフレーム以降の絵になるため、0 のときは付けない
+    if (preSeek > 0) {
+        args << "-ss" << QString::number(preSeek);
+    }
     args
-        << "-ss" << QString::number(preSeek)
         << "-i" << m_inputPath
         << "-ss" << QString::number(fineSeek)
         << "-frames:v" << "1"
