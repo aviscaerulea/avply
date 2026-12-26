@@ -184,10 +184,16 @@ void ThumbnailExtractor::cancelInflight(bool synchronous)
     disconnect(proc, nullptr, this, nullptr);
 
     if (synchronous) {
-        // 同期モード（デストラクタ）では確実に終端を待ってから delete する
+        // 同期モードでは最大 3 秒待ち、終わらなければ切り離して finished 後に解放する
         proc->kill();
         proc->waitForFinished(3000);
-        delete proc;
+        if (proc->state() == QProcess::NotRunning) {
+            delete proc;
+            return;
+        }
+        qWarning() << "ThumbnailExtractor: process did not terminate within 3000ms; cleanup deferred to finished() signal";
+        proc->setParent(nullptr);
+        Ffmpeg::deleteWhenFinished(proc);
         return;
     }
 
@@ -199,6 +205,8 @@ void ThumbnailExtractor::cancelInflight(bool synchronous)
     QObject::connect(proc,
                      QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
                      proc, &QProcess::deleteLater);
+    // 親子破棄に乗ると ~QProcess() の waitForFinished(30000) が GUI thread を止めるため切り離す
+    proc->setParent(nullptr);
     proc->kill();
     if (!proc->waitForFinished(50)) {
         qWarning() << "ThumbnailExtractor: process did not terminate within 50ms; cleanup deferred to finished() signal";

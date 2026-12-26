@@ -58,8 +58,9 @@ public:
     bool tryGetCached(int seconds, QPixmap& outPix);
 
     // 走行中プロセスを停止する
-    // synchronous=true で waitForFinished + delete（デストラクタなど確実な終端待ちが必要な経路向け）、
-    // false で deleteLater（ファイル切替・ホバー離脱など応答性優先の経路向け）
+    // synchronous=true は最大 3 秒待って解放し、未終了なら切り離して finished 後に解放する
+    // （デストラクタなどファイルハンドルの解放を待つ経路向け）。
+    // false は最大 50ms だけ待ち、finished 後に解放する（ファイル切替・ホバー離脱など応答性優先の経路向け）
     void cancelInflight(bool synchronous);
 
 private:
