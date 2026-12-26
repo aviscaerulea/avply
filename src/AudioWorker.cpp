@@ -156,6 +156,9 @@ void AudioWorker::recoverSink()
     createAndStartSink();
     std::fill(m_lastOut.begin(), m_lastOut.end(), 0.0f);
     armFadeIn();
+    // 同じ受信者へのキューイベントは投函順に届くため、この解除より前に溜まったバッファだけを破棄できる
+    ++m_recoverGate;
+    QMetaObject::invokeMethod(this, [this]() { --m_recoverGate; }, Qt::QueuedConnection);
 }
 
 void AudioWorker::armFadeIn()
@@ -226,6 +229,7 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
         }
         m_seekTargetUs = -1;
     }
+    if (m_recoverGate > 0) return;
 
     // sink 死活チェック（外部要因で無効化された WASAPI セッションからの自己回復）
     // 画面録画ソフト等がシステム音声キャプチャ開始時にオーディオエンドポイントを再構成すると、
@@ -244,7 +248,7 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
         qWarning() << "AudioWorker: sink unhealthy (state=" << m_sink->state()
                    << "error=" << m_sink->error() << ") — recreating sink";
         recoverSink();
-        if (!m_sinkDev) return;
+        return;
     }
 
     // GUI thread から要求された再生速度を audio thread 上で SoundTouch に反映する。

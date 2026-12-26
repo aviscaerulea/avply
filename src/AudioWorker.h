@@ -120,7 +120,7 @@ private:
     // 再構成等）が WASAPI セッションを無効化した際に onAudioBuffer 冒頭の死活チェックが呼ぶ。
     // もう 1 つはデフォルト出力デバイス切替への追従（switchToDefaultDevice）だ。
     // いずれも DSP 蓄積分は旧セッション時代の遅延サンプルのため破棄し、
-    // 現行デコード位置から鳴らし直す
+    // 現行デコード位置から鳴らし直す。再生成中に届いてキューに溜まったバッファも m_recoverGate で破棄する
     void recoverSink();
 
     // シーク・一時停止・ソース切替・sink 再生成の直後に 5ms フェードインを起動する
@@ -188,6 +188,7 @@ private:
     // pauseOutput で true、resumeOutput と resumeBuffers（ソース切替）で false にする。
     // true の間 onAudioBuffer は受信バッファを破棄する（理由は pauseOutput の宣言コメント）
     bool         m_pausedGate = false;
+    int          m_recoverGate = 0;
     // 等速再生時の SoundTouch バイパス状態
     // rate が 1.0 のときは時間圧縮が不要なため SoundTouch を通さず raw を直接 DSP へ送る。
     // SoundTouch は tempo 1.0 でも WSOLA のオーバーラップ加算でつなぎ目に微小な不連続を生み、

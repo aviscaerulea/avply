@@ -320,7 +320,7 @@ Qt 6.10 の `QAudioBufferOutput` は `setPitchCompensation(true)` を無視し�
 
 対策として `AudioWorker::onAudioBuffer` 冒頭で sink の死活をチェックし、不健全なら sink を再生成して自動復帰する。
 sink 再生成（`recoverSink`）の契機はこの自己回復と、「出力デバイス切替への追従」節の切替追従の 2 つだ。
-検知条件は `AudioSinkHealth.h` の `isSinkUnhealthy` を `SilenceTone` と共用する（sink が null、`StoppedState`、`UnderrunError` 以外のエラーのいずれか）。`UnderrunError` は供給遅延で日常的に発生するため除外する。`AudioWorker` はこれに加えて `m_sinkDev` の喪失も不健全として扱う。再生成時は DSP 段の蓄積サンプル（旧セッション時代の遅延分）を破棄して現行デコード位置から鳴らし直す。自己回復側の再試行はデバイス完全消失中の空振り連発を避けるため 1 秒間隔に絞る（切替追従側にこの抑制は掛からない）。
+検知条件は `AudioSinkHealth.h` の `isSinkUnhealthy` を `SilenceTone` と共用する（sink が null、`StoppedState`、`UnderrunError` 以外のエラーのいずれか）。`UnderrunError` は供給遅延で日常的に発生するため除外する。`AudioWorker` はこれに加えて `m_sinkDev` の喪失も不健全として扱う。再生成時は DSP 段の蓄積サンプル（旧セッション時代の遅延分）と、再生成中に届いたバッファを破棄して現行デコード位置から鳴らし直す。自己回復側の再試行はデバイス完全消失中の空振り連発を避けるため 1 秒間隔に絞る（切替追従側にこの抑制は掛からない）。
 
 ### 出力デバイス切替への追従
 
@@ -335,7 +335,7 @@ debounce は BT 接続シーケンス中の複数通知を 1 回へ集約する�
 - 判定を束縛側へ置くことで、デフォルト以外のデバイス増減による無用な再生成を抑える
 - 自己回復が先に新デバイスへ束縛し直した直後の重複再生成も、同じ比較で抑える
 - デフォルト出力デバイス不在（空 id）のときは現 sink を維持する
-- 切替が捨てるのは sink 内と DSP 段の蓄積分のみで、再生位置は維持する（sink バッファは 200ms 相当）
+- 切替が捨てるのは sink 内と DSP 段の蓄積分、再生成中に届いたバッファで、再生位置は維持する（sink バッファは 200ms 相当）
 - 追従するのは再生 sink だけで、サイレンストーン用 sink は `SilenceTone` が同じシグナルを購読して独立に追従する
 
 ### 出力ファイル名
