@@ -6,7 +6,7 @@
 // 変換処理モード
 enum class EncodeMode {
     Reencode,    // av1_nvenc + libopus 再エンコード（高品質・低速）
-    StreamCopy,  // -c copy ストリームコピー（高速・キーフレーム単位カット）
+    StreamCopy,  // -c copy ストリームコピー（高速・キーフレーム単位カット。flac だけは可逆で再圧縮）
 };
 
 // ffmpeg に渡す変換パラメータ

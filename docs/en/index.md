@@ -109,6 +109,7 @@ See [Subtitle models and GPU](whisper-setup.md) for how to pick a model and chec
 Select a range first, then run the trim.
 The selected range is highlighted in red on the seek bar.
 Because nothing is re-encoded, saving runs at close to disk-copy speed.
+FLAC is the exception: it is compressed again without any quality loss so that the correct length is recorded.
 
 Conversion runs from "Convert file" in the right-click menu.
 Video is re-encoded to AV1 + Opus, and audio to Opus at 96kbps.

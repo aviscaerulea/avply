@@ -163,6 +163,10 @@ void Encoder::encode(const EncodeParams& params)
             args << "-vn";
         }
         args << "-c" << "copy";
+        // flac の muxer は、コピーでは STREAMINFO に元の全長を残すため、可逆のまま圧縮し直す
+        if (outExt == "flac") {
+            args << "-c:a" << "flac";
+        }
     }
 
     // +faststart は ISOBMFF 系コンテナ専用。それ以外（opus/ogg/mp3/wav 等）に付けると ffmpeg が警告を出す
