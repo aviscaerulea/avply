@@ -153,7 +153,7 @@ QProcess* probeAsync(
     std::function<void(const VideoInfo& info, const FfmpegResult& result)> callback)
 {
     const QStringList args = {
-        "-v", "quiet",
+        "-v", "error",
         "-print_format", "json",
         "-show_format",
         "-show_streams",
