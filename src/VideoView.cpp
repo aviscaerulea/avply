@@ -494,7 +494,7 @@ void VideoView::wheelEvent(QWheelEvent* event)
 void VideoView::onQmlClicked()
 {
     if (m_interactive && !m_player->source().isEmpty()) {
-        togglePlay();
+        emit playToggleRequested();
     }
 }
 

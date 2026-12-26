@@ -165,6 +165,10 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
     });
     connect(m_videoView, &VideoView::wheelScrolled,
             this, &MainWindow::handleWheelInput);
+    connect(m_videoView, &VideoView::playToggleRequested, this, [this]() {
+        issuePendingSeekNow();
+        m_videoView->togglePlay();
+    });
     // QMediaPlayer のロード失敗（InvalidMedia）をユーザへ通知する
     // ffprobe は成功するが Qt backend がデコードできないケース（コーデック非対応等）で発火する
     connect(m_videoView, &VideoView::loadFailed,

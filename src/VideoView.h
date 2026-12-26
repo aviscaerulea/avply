@@ -100,6 +100,10 @@ signals:
     // shift = true は Shift 修飾子押下中（音量調整用）、ctrl = true は Ctrl 修飾子押下中（再生速度調整用）
     void wheelScrolled(bool forward, bool shift, bool ctrl);
 
+    // プレビュー領域の左クリックで再生トグルが要求されたとき emit する
+    // setInteractive(false) の間とソース未設定時は emit しない
+    void playToggleRequested();
+
     // メディアのロードに失敗したとき emit する（InvalidMedia 遷移時）
     // error は QMediaPlayer::errorString() の内容
     void loadFailed(const QString& error);
@@ -119,7 +123,7 @@ signals:
     void contextMenuRequested(const QPoint& globalPos);
 
 private slots:
-    // QML VideoOutput.qml の clicked シグナルを受け取り再生トグルに変換する
+    // QML VideoOutput.qml の clicked シグナルを受け取り、再生トグルの要求として通知する
     void onQmlClicked();
 
     // QML の contextMenuRequested を受け、ローカル座標を画面座標に変換して再 emit する
