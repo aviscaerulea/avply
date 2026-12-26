@@ -46,7 +46,7 @@ struct SpeechEnhancer::Impl {
     webrtc::StreamConfig monoConfig; // (sampleRate, 1ch)
 
     std::vector<float> monoFrame;    // APM 入力用モノラル作業領域
-    std::vector<float> monoFrameOut; // APM 出力用モノラル作業領域（in-place 禁止のため入出力を分離）
+    std::vector<float> monoFrameOut; // APM 出力用モノラル作業領域
     std::vector<float> inMono;    // ダウンミックス済みで未処理のモノラルサンプル
     std::vector<float> outBuf;    // 処理済み interleaved 出力 FIFO
     qsizetype outRead = 0;
