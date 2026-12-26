@@ -18,7 +18,7 @@ constexpr const char* kDemuxErrorText = "Error during demuxing";
 // 入力の読み取りエラーのうち、データ破損以外によるものの判定
 bool hasDemuxIoError(const QString& output)
 {
-    // ogg と opus は、途中の破損から復帰して最後まで読めたときも、同じ文言を理由 Invalid data で出力する
+    // ogg と opus は、末尾に余分なデータが付いたファイルを最後まで読めたときも、同じ文言を理由 Invalid data で出力する
     static const QRegularExpression re(
         QString::fromLatin1(kDemuxErrorText) + QStringLiteral(": (?!Invalid data found)"));
     return re.match(output).hasMatch();
@@ -293,7 +293,7 @@ QProcess* generateWaveform(
         QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
         parent,
         [proc, outputPath, callback](int code, QProcess::ExitStatus status) {
-        // 正常終了し、入力を最後まで読め、出力 PNG 実体を確認できたときのみ ok=true で通知する
+        // 正常終了し、データ破損以外の読み取りエラーがなく、出力 PNG 実体を確認できたときのみ ok=true で通知する
         const QString output = QString::fromUtf8(proc->readAllStandardOutput());
         const bool ok = (status == QProcess::NormalExit
                          && code == 0

@@ -82,8 +82,9 @@ namespace Ffmpeg {
     // 音声波形 PNG を非同期生成する
     // showwavespic フィルタで全長分の波形を 1 枚の PNG に出力する。完了時に callback を呼び出す。
     // durationSec はメディアの尺（秒）で、音声のない区間は無音として描く。0 以下なら末尾を補わない。
-    // 失敗時（無音動画・ffmpeg 不在・入力の読み取りエラーなど）は、出力 PNG を残さず
-    // callback(false, "") で通知する。
+    // 失敗時（無音動画・ffmpeg 不在・データ破損以外の入力の読み取りエラーなど）は、出力 PNG を残さず
+    // callback(false, "") で通知する。データ破損で読み取りが途中で止まっても、ffmpeg が正常終了すれば、
+    // 読めた範囲の波形を成功として通知する。
     // QProcess は parent の子オブジェクトとして生成され、finished 後に deleteLater される。
     // 戻り値の QProcess* は途中キャンセル用（kill 呼び出し）として保持できる。
     // -hwaccel は意図的に渡さない。showwavespic は CPU パスで十分高速なため、
