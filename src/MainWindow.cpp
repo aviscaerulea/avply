@@ -1060,6 +1060,7 @@ void MainWindow::loadFile(const QString& rawPath, bool centerOnMonitor)
         // 解放済みポインタへの再アクセス（次回 loadFile 時の kill/waitForFinished 等）を
         // 避けるためポインタのみ先にクリアする
         m_probeProc = nullptr;
+        m_filePath = path;
 
         if (!result.ok) {
             showLoadError("動画情報を取得できませんでした：\n" + result.err);
