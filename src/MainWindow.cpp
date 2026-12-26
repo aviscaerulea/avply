@@ -2010,7 +2010,8 @@ QString MainWindow::waveformCachePath(const QString& inputPath) const
     // 入力パスと mtime を組み合わせてハッシュ化する
     // 同一パスでもファイル更新を検出して再生成する仕組み
     const QFileInfo fi(inputPath);
-    // フィルタ識別子（"|cbrt"）を含めることでフィルタ仕様変更時に自動的に新キャッシュへ移行する
+    // 末尾の識別子は波形の生成条件を表す。generateWaveform のフィルタか kWaveformW / kWaveformH を
+    // 変えるときは、識別子も変えて新キャッシュへ移行させる
     // 旧キャッシュは別ハッシュ名のまま %TEMP% に残り、起動時の purgeOldWaveformCache が
     // 60 日アクセスのないものを削除する
     const QString key = fi.absoluteFilePath()
