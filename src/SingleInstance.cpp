@@ -113,6 +113,12 @@ bool SingleInstance::tryForwardAndExit(const QString& arg)
     socket.connectToServer(pipeName());
     if (!socket.waitForConnected(kConnectTimeoutMs)) return false;
 
+    // Windows は背後のプロセスによる前面化を拒むため、権利を持つ転送側が既存プロセスへ譲る
+    ULONG serverPid = 0;
+    if (GetNamedPipeServerProcessId(reinterpret_cast<HANDLE>(socket.socketDescriptor()), &serverPid)) {
+        AllowSetForegroundWindow(serverPid);
+    }
+
     // 改行終端のペイロードを送信する
     // マジックバイト + UTF-8 エンコードした引数 + '\n'。引数なし起動でも改行終端は必須
     QByteArray payload;
