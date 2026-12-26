@@ -48,6 +48,12 @@ namespace Ffmpeg {
     void connectStartFailureGuard(QProcess* proc, QObject* context,
                                   std::function<void()> onFailed);
 
+    // QProcess の破棄予約
+    // 終了済みなら deleteLater し、実行中なら finished の発火後に deleteLater する。
+    // 実行中のまま破棄すると ~QProcess() の waitForFinished(30000) が呼び出しスレッドを止めるため、
+    // kill 後に終了を確認できないプロセスはこの関数で手放す
+    void deleteWhenFinished(QProcess* proc);
+
     // ffprobe で動画情報を非同期取得する
     // QProcess は parent の子として生成され、完了時に callback を呼んだ後 deleteLater される。
     // 戻り値は呼び出し側で保持し、新ファイル読込時の kill キャンセル用ハンドルとして使う

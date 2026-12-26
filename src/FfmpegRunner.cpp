@@ -135,6 +135,17 @@ void connectStartFailureGuard(QProcess* proc, QObject* context,
     });
 }
 
+void deleteWhenFinished(QProcess* proc)
+{
+    if (proc->state() == QProcess::NotRunning) {
+        proc->deleteLater();
+        return;
+    }
+    QObject::connect(proc,
+        QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+        proc, &QObject::deleteLater);
+}
+
 QProcess* probeAsync(
     const QString& ffprobePath,
     const QString& filePath,
@@ -191,11 +202,9 @@ bool checkAv1Nvenc(const QString& ffmpegPath)
     static bool cachedResult = false;
     if (cachedPath == ffmpegPath) return cachedResult;
 
-    // ヒープ確保で ~QProcess() による GUI 連鎖ブロックを回避する。
-    // ローカル QProcess だと kill→wait タイムアウト時にスコープ抜けの ~QProcess() 内
-    // waitForFinished(30000) が同 thread で連鎖発火し、最長 5+1+30=36 秒 GUI がフリーズする。
-    // ヒープ確保 + deleteLater でプロセス削除を次イベントループに先送りすれば
-    // kill 後の終了確定までの待ちは関数を抜けたあと非同期に吸収される
+    // ローカル変数にすると、kill が効かないときスコープ抜けの ~QProcess() が
+    // waitForFinished(30000) で GUI thread を止める。ヒープに確保し、終了を確認できなければ
+    // deleteWhenFinished で finished まで破棄を遅らせる
     auto* proc = new QProcess;
     proc->setProcessChannelMode(QProcess::MergedChannels);
     proc->start(ffmpegPath, {"-hide_banner", "-encoders"});
@@ -207,7 +216,7 @@ bool checkAv1Nvenc(const QString& ffmpegPath)
     if (!finished) {
         proc->kill();
         proc->waitForFinished(1000);
-        proc->deleteLater();
+        deleteWhenFinished(proc);
         return false;
     }
 

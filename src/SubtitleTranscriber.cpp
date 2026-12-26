@@ -205,7 +205,7 @@ void SubtitleTranscriber::releaseProcess()
     m_proc->kill();
     m_proc->waitForFinished(kKillWaitMs);
     m_proc->setParent(nullptr);
-    m_proc->deleteLater();
+    Ffmpeg::deleteWhenFinished(m_proc);
     m_proc = nullptr;
 }
 

@@ -1039,12 +1039,11 @@ void MainWindow::loadFile(const QString& rawPath, bool centerOnMonitor)
         m_probeProc = nullptr;
         disconnect(oldProbe, nullptr, this, nullptr);
         oldProbe->kill();
-        // kill 後の終了を待ってから削除予約する。Running のまま遅延削除に乗ると
-        // ~QProcess() の waitForFinished(30000) が GUI thread で同期実行されるため、
-        // デストラクタ側と同じ waitForFinished + setParent(nullptr) で防御する
+        // Running のまま破棄すると ~QProcess() の waitForFinished(30000) が GUI thread で
+        // 同期実行されるため、1 秒で終わらなければ finished まで破棄を遅らせる
         oldProbe->waitForFinished(1000);
         oldProbe->setParent(nullptr);
-        oldProbe->deleteLater();
+        Ffmpeg::deleteWhenFinished(oldProbe);
     }
 
     // 待機中の再入で新しいロードに追い越されていたら以降を放棄する。
@@ -2209,11 +2208,10 @@ void MainWindow::stopWaveformProcess()
     // タイムアウト 1000ms は ffmpeg が SIGKILL 相当を受けて終了するのに十分な実測値
     m_waveformProc->waitForFinished(1000);
 
-    // 親子破棄経路に乗せると ~QProcess() の waitForFinished(30000) が
-    // ここで上乗せされ最長 31 秒ブロックする。setParent(nullptr) + deleteLater で切り離す
-    // （probeProc・Encoder と同じ終了応答性パターン）
+    // 親子破棄にも遅延削除にも ~QProcess() の waitForFinished(30000) を実行させないよう、
+    // 親から切り離し、終わっていなければ finished まで破棄を遅らせる
     m_waveformProc->setParent(nullptr);
-    m_waveformProc->deleteLater();
+    Ffmpeg::deleteWhenFinished(m_waveformProc);
     m_waveformProc = nullptr;
 
     // 中途まで書かれた可能性のある PNG を削除する

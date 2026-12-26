@@ -91,8 +91,8 @@ private:
     // 抽出済み PCM の認識を認識スレッドへ依頼する
     void startRecognize();
 
-    // 実行中プロセスを解放する（disconnect → kill → 短時間 wait → deleteLater）
-    // ~QProcess() の waitForFinished(30000) ブロックを避けるため親から切り離す
+    // 実行中プロセスを解放する（disconnect → kill → 短時間 wait → 親から切り離して破棄予約）
+    // 終わらないプロセスの破棄は finished まで遅らせる（Ffmpeg::deleteWhenFinished）
     void releaseProcess();
 
     // 生成の終了処理。中間 PCM を削除する

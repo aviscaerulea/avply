@@ -163,10 +163,9 @@ private:
     QString waveformCachePath(const QString& inputPath) const;
 
     // 実行中の波形生成プロセスを停止し m_waveformProc を解放する
-    // disconnect → kill → 短時間 waitForFinished → setParent(nullptr) + deleteLater の順で
-    // 解放することで、~QProcess() の waitForFinished(30000) ブロックを回避しつつ
-    // ハンドルが解放されるのを待つ。kill した中途生成 PNG は QFile::remove で削除し
-    // 次回起動時に破損キャッシュをヒットさせない
+    // disconnect → kill → 短時間 waitForFinished → setParent(nullptr) → 破棄予約
+    // （Ffmpeg::deleteWhenFinished）の順で解放する。kill した中途生成 PNG は QFile::remove で
+    // 削除し、次回起動時に破損キャッシュをヒットさせない
     void stopWaveformProcess();
 
     // 前ファイル由来の UI と非同期生成を一掃する
