@@ -69,6 +69,7 @@ See [Subtitle models and GPU](docs/en/whisper-setup.md) for details.
 - ffmpeg (installed separately; it is also used to read media information during playback)
 - NVIDIA GPU (only needed for video conversion; AV1 NVENC support required,
   RTX 40 series or later recommended)
+- A CPU with AVX2 support (only needed for subtitles, even when recognition runs on the GPU)
 - A GPU driver with Vulkan support (only needed to speed up subtitle recognition on the GPU)
 
 Trimming does not re-encode, so no GPU is required. Audio-only conversion also runs on the CPU.
