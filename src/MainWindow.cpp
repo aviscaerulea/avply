@@ -365,7 +365,7 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
     // シーク要求スロットル：先頭は即時、後続は最小 40ms 間隔かつ直前シークの映像フレーム到達後に最新値を反映する。
     // 固定間隔だけで発行すると、長い GOP の動画（キーフレーム 5 秒間隔の AV1 等）で 1 回のシークが
     // 間隔内に表示まで至らず次のシークに上書きされ続け、ドラッグや長押しの間は映像が止まったままになるためだ。
-    // タイムアウト 1000ms は、フレームが届かないシーク（映像の終端より後ろ等）で待ちが永続しないための上限
+    // タイムアウト 1000ms は、フレームが届かないシーク（映像の終端の直前等）で待ちが永続しないための上限
     m_seekTimer.setSingleShot(true);
     m_seekTimer.setInterval(40);
     connect(&m_seekTimer, &QTimer::timeout, this, &MainWindow::flushPendingSeek);
@@ -742,9 +742,16 @@ void MainWindow::issueSeek(qint64 ms)
     m_videoView->setPosition(ms);
     m_pendingSeekMs = -1;
     m_seekTimer.start();
-    // 音声のみのファイルは映像フレームが届かないため、フレームを待たず最小間隔だけで間引く
-    m_seekAwaitingFrame = !isAudioOnly();
-    if (m_seekAwaitingFrame) m_seekFrameTimeout.start();
+    // 音声のみのファイルと、映像の終端以降へのシークでは映像フレームが届かないため、
+    // フレームを待たず最小間隔だけで間引く
+    const qint64 videoDurationMs = static_cast<qint64>(m_info.videoDuration * 1000.0);
+    m_seekAwaitingFrame = !isAudioOnly() && ms < videoDurationMs;
+    if (m_seekAwaitingFrame) {
+        m_seekFrameTimeout.start();
+    }
+    else {
+        m_seekFrameTimeout.stop();
+    }
 }
 
 void MainWindow::flushPendingSeek()

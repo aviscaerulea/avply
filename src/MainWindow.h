@@ -464,7 +464,7 @@ private:
 
     // シーク要求のスロットル（シークバーのドラッグ、キーの長押し、ホイールの連続入力を間引く）
     // 次のシークは、最小間隔 m_seekTimer の満了と、直前シークの映像フレーム到達の両方を待って発行する。
-    // フレームが届かない場合（映像の終端より後ろへのシーク等）は m_seekFrameTimeout で待ちを打ち切る
+    // フレームが届かない場合（映像の終端の直前へのシーク等）は m_seekFrameTimeout で待ちを打ち切る
     // 再生を再開する操作では、待たずに最終値を発行する（issuePendingSeekNow）
     QTimer  m_seekTimer;
     QTimer  m_seekFrameTimeout;
