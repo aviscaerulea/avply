@@ -212,7 +212,7 @@ prompt = "ホゲ管理システム、フガ端末、ピヨ通知の打ち合わ�
 以下のツールが必要です。
 
 - Visual Studio 2026 Build Tools（C++ ワークロード）
-- CMake `v3.25` 以上
+- CMake `v4.2` 以上
 - Qt `v6.10.3` MSVC2022 x64
 - Vulkan SDK（字幕の認識を GPU 対応でビルドするために必要）
 

@@ -5,7 +5,7 @@
 | 項目 | バージョン |
 |------|-----------|
 | コンパイラ | MSVC `v14.50`（VS 2026 Build Tools, x64） |
-| CMake | `v3.25` 以上（`CMakeLists.txt` の要件） |
+| CMake | `v4.2` 以上（`Visual Studio 18 2026` ジェネレータの要件） |
 | Qt | `v6.10.3` MSVC2022 x64（インストール先は `CMakePresets.json` の `CMAKE_PREFIX_PATH` 参照） |
 | ffmpeg | scoop インストール推奨 |
 | Vulkan SDK | `v1.4.313.0` で検証済み（要否は「ビルド方法」節が正だ） |
