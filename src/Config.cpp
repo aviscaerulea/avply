@@ -9,6 +9,7 @@
 #include <QStringConverter>
 #include <QDebug>
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace {
@@ -113,11 +114,11 @@ void mergeFromFile(const QString& path, AppConfig& cfg)
         if (section == "seek" && key == "wheel_forward_ms") assignInt(cfg.wheelForwardMs);
         if (section == "seek" && key == "wheel_back_ms")    assignInt(cfg.wheelBackMs);
 
-        // 浮動小数点値として解釈する。変換失敗時は既定値を保持する
+        // 浮動小数点値として解釈する。変換失敗時と NaN は既定値を保持する
         auto assignDouble = [&](double& target) {
             bool ok;
             const double v = value.toDouble(&ok);
-            if (ok) target = v;
+            if (ok && !std::isnan(v)) target = v;
         };
         if (section == "playback" && key == "speed") assignDouble(cfg.playbackSpeed);
         if (section == "window"   && key == "initial_screen_ratio") assignDouble(cfg.initialScreenRatio);
