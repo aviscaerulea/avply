@@ -48,7 +48,7 @@
 // シークスライダーの分解能
 // 0〜10000 の固定分解能だ（duration の 0.01% 刻み）。
 // 短尺ではフレーム未満の精度、長尺（30fps で約 5.5 分超）では 1 目盛が複数フレームに相当する。
-// トリム開始位置はキーフレーム丸めが支配的なため、この精度で実用上問題ない
+// シークバーの表示とマウスでのシークに使う刻みで、区間の端は再生位置（ms）から求める
 static constexpr int kSliderMax = 10000;
 
 // 再生速度の増減刻み（Ctrl+↑ / Ctrl+↓ キー、Ctrl + ホイール）
@@ -785,8 +785,10 @@ qint64 MainWindow::seekBasePosition() const
 
 double MainWindow::rangePointSec() const
 {
-    if (m_pendingSeekMs >= 0) return m_pendingSeekMs / 1000.0;
-    return sliderToSec(m_seekSlider->value());
+    if (m_info.duration <= 0.0) return 0.0;
+    // 末尾停止時の位置は QMediaPlayer の尺で決まり、ffprobe の尺より短いことがあるため、全長として扱う
+    if (m_pendingSeekMs < 0 && m_videoView->isPausedAtEnd()) return m_info.duration;
+    return std::min(seekBasePosition() / 1000.0, m_info.duration);
 }
 
 void MainWindow::onPlayerPositionChanged(qint64 ms)
