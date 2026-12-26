@@ -140,7 +140,7 @@ void SubtitleTranscriber::startExtract()
     // ヘッダ解析なしでそのまま float 列として読める
     // 生 PCM は時刻を持たず、ffmpeg は既定で空白を詰めるため、無音で埋めて PCM の位置をメディアの時刻に合わせる。
     // ffmpeg は音声のチャンネル数かレートが途中で変わるとフィルタを作り直し、first_pts=0 の無音を入れ直す。
-    // 先に 16kHz モノラルへ揃え、ループバックデコーダ（-dec、ffmpeg 7.0 以上）で読み戻してから埋める
+    // 先に 16kHz モノラルへ揃え、ループバックデコーダー（-dec、ffmpeg v7.0 以上）で読み戻してから埋める
     const QStringList args = {
         "-y", "-i", m_mediaPath,
         "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_f32le", "-f", "null", "-",

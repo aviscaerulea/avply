@@ -52,7 +52,8 @@ meson compile -C builddir
 - `include/webrtc/`：`webrtc/` ツリーの全ヘッダ（`<webrtc/...>` 解決用）
 - `include/absl/`：abseil の全ヘッダ（公開 API が `"absl/..."` を transitively include する）
 - `lib/`：`builddir` 配下の全 `.a` を `.lib` へリネームして集約（`examples/` 配下は除外）
-- `licenses/`：本体と、静的ライブラリに入る第三者部品のライセンス文（リリースの zip の `licenses/` へ入る）
+- `licenses/`：webrtc-audio-processing と、静的ライブラリに入る第三者部品のライセンス文（リリースの zip の `licenses/` へ入る）
+  - 写す元は、ソースツリー内の `COPYING`、`LICENSE`、`PATENTS` と、abseil の `LICENSE`
 
 `CMakeLists.txt` は `WEBRTC_APM_ROOT` 配下の `include/` と `include/webrtc/` を include パスへ追加し、`lib/*.lib` を一括リンクする。`timeGetTime`（rtc_base の `SystemTimeNanos`）依存のため `winmm` もリンクする。
 
@@ -150,20 +151,20 @@ ctest は逐次実行する（`-j` 未指定）。その理由は `build-and-tes
   - QWXGA（幅 2048px）超の場合は幅 2048px へ縮小（`scale`）。幅は回転メタデータの適用後の値（`iw`）で判定
   - 4:2:0 以外の入力は 8bit / 10bit を保って 4:2:0 へ変換（`format=nv12|yuv420p|p010le`、av1_nvenc の制約）
   - RGB 系の入力は BT.601 で YUV へ変換し、出力に色空間タグ bt470bg を付ける（`out_color_matrix=bt470bg`）
-  - `-hwaccel cuda` で HW デコードを有効化。入力が VP8 か AV1 のときは CPU で復号（解像度が途中で上がると NVDEC がフレームを捨てるため）
+  - `-hwaccel cuda` で HW デコードを有効化（VP8 と AV1 の入力は、解像度が途中で上がると NVDEC がフレームを捨てるため CPU で復号）
 - 音声のみ：
   - `-vn` で映像ストリーム除外
   - libopus 96kbps のみ
   - NVENC は不要（CPU エンコード）
-- 残すトラック：映像は先頭の 1 本、音声は ffmpeg が復号できるもの全部。字幕は、mp4 に入らない形式があるため残さない
+- 残すトラック：映像は先頭の 1 本、音声は ffmpeg が復号できるもの全部（字幕は mp4 に入らない形式があるため残さない）
 - 音声の共通処理：libopus が受け付けないチャンネル配置（5.1(side) など）を、受け付ける配置へ `aformat` で揃える
 
 トリム（ストリームコピー）：
 
 - `-c copy` でキーフレーム単位カット
 - 解像度・コーデック・ビットレートは入力をそのまま維持
-- 映像・音声・字幕の全トラックを残す。形式ごとの例外は `Encoder.cpp` の `mapArgs` が正だ
-- flac だけは `-c:a flac` で可逆のまま圧縮し直す（コピーでは STREAMINFO に元の全長が残り、尺が誤ったファイルになるため）
+- 映像・音声・字幕の全トラックを残す（形式ごとの例外は `Encoder.cpp` の `mapArgs` が正だ）
+- `.flac` のファイルだけは `-c:a flac` で可逆のまま圧縮し直す（コピーでは STREAMINFO に元の全長が残り、尺が誤ったファイルになるため）
 
 ### Encoder の生成タイミング
 
@@ -291,11 +292,11 @@ FFmpeg バックエンドはシークごとに `AudioRenderer` を破棄・再�
 
 あわせて `AudioWorker::reset` / `pauseOutput` / `forceReset` / `recoverSink` の直後は、最初に受理したバッファの先頭 `kRampMs` へ線形フェードインを掛け、無音からの開始段差を丸める。`forceReset`（ファイル切替）は従来どおり sink を再起動する。
 
-一時停止（`VideoView::pause`）と末尾到達の自動停止も同じ方式で処理する。`AudioWorker::pauseOutput` がシークと同じ無音ランプ・フェードイン・プリロールを掛け、シークゲートと統計リセットは行わない。sink に入り切らなかった残り（低速再生で出る）は捨て、SoundTouch と APM の蓄積は再開時に続きとして流す。理由と、一時停止中に遅れて届くバッファを破棄するゲート（`resumeOutput`、ソース切替時は `resumeBuffers` で閉じる）は `AudioWorker.h` の `pauseOutput` と `m_pausedGate` のコメントが正だ。遅れて届いた 1 バッファ分（数十 ms）は失うが、鳴らすと末尾の段差でクリックが再発するため捨てる側に倒す。停止時は sink に残る音声が鳴り切った瞬間の段差、再開時は無音からの段差がそれぞれクリックになっていた。
+一時停止（`VideoView::pause`）と末尾到達の自動停止も同じ方式で処理する。`AudioWorker::pauseOutput` がシークと同じ無音ランプ・フェードイン・プリロールを掛け、シークゲートと統計リセットは行わない。sink に入り切らなかった残り（`m_pendingTail` と `SpeechEnhancer` の出力 FIFO。低速再生で出る）は捨て、SoundTouch の内部バッファと、APM へ渡す前の 10ms 未満の端数は再開時に続きとして流す。理由と、一時停止中に遅れて届くバッファを破棄するゲート（`resumeOutput`、ソース切替時は `resumeBuffers` で閉じる）は `AudioWorker.h` の `pauseOutput` と `m_pausedGate` のコメントが正だ。遅れて届いた 1 バッファ分（数十 ms）は失うが、鳴らすと末尾の段差でクリックが再発するため捨てる側に倒す。停止時は sink に残る音声が鳴り切った瞬間の段差、再開時は無音からの段差がそれぞれクリックになっていた。
 
 フェードインを掛ける上記 4 起点に加えて sink 生成（`createAndStartSink`。初回と `recoverSink` の再生成で共用）でも、最初に受理したバッファの直前に `kPrerollMs`（60ms）の無音を書く（プリロール）。renderer が表示時刻ちょうどに送出するバッファは、sink がバッファ長ぶんを鳴らし終えた瞬間に届くため、到着のわずかな遅れで sink が空になり、持続音では無音の穴がクリックとして聞こえる（48kHz WAV 等速の実測で到着時残量 0〜8ms）。プリロールでストリーム全体を 60ms 後ろへずらし、残量を常に前倒しに保つ。起点の時点で無音を書くと最初のバッファが届く前に鳴り切って効果が消えるため、必ず最初のバッファ直前に書く。値の根拠は `kPrerollMs` のコメントが正だ。
 
-シーク後は、プリロールを書いた時点の sink 残量のうち `kPrerollMs` を超える分だけ、新位置の音声の先頭を捨てる。旧音声の残りの後ろへそのまま続けると、その長さだけ音声が映像より遅れたままになり、シークのたびに最大約 200ms まで積み上がるためだ。代わりに、シーク直後の音声が最大約 140ms 欠ける。一時停止からの再開では捨てない。
+シーク後は、プリロールを書いた時点の sink 残量のうち `kPrerollMs` を超える分だけ、新位置の音声の先頭を捨てる。旧音声の残りの後ろへそのまま続けると、その長さだけ音声が映像より遅れたままになり、シークのたびに約 200ms まで積み上がるためだ。代わりに、シーク直後の音声が最大約 140ms 欠ける。一時停止からの再開では捨てない。
 
 ### 高速再生時のサンプル欠落対策（SoundTouch WSOLA）
 

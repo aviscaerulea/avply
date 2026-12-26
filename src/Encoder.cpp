@@ -25,7 +25,6 @@ constexpr int kReplaceRetryCount = 10;
 constexpr int kReplaceRetryIntervalMs = 100;
 
 // 出力に残すトラックを選ぶ -map 引数の組み立て
-// 空を返したときは ffmpeg の既定の選択に任せる
 QStringList mapArgs(const EncodeParams& params, const QString& outExt)
 {
     const bool copy = params.mode == EncodeMode::StreamCopy;

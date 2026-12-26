@@ -115,6 +115,7 @@ If the file has several audio or subtitle tracks, all of them are kept.
 Conversion runs from "Convert file" in the right-click menu.
 Video is re-encoded to AV1 + Opus, and audio to Opus at 96kbps.
 All audio tracks are kept; subtitle tracks are not.
+Audio tracks ffmpeg cannot decode (such as iPhone spatial audio) are dropped.
 Video wider than 2048px is scaled down automatically while keeping its aspect ratio.
 Video conversion requires an NVIDIA GPU with AV1 NVENC support.
 

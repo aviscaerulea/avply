@@ -221,6 +221,7 @@ These are stored in the registry and kept for the next launch.
   (use voice enhancement to lift quiet remarks)
 - Video conversion requires an NVIDIA GPU with AV1 NVENC support
 - Audio tracks ffmpeg cannot decode (such as iPhone spatial audio) are dropped by conversion
+- If the GPU is lost during recognition, avply shows `Subtitle:ERR` and cannot create subtitles until it is restarted
 - Where recognition cannot keep up with playback, stretches without subtitles continue
   (switch to a smaller model)
 
@@ -263,8 +264,8 @@ cmake --build out-cpu --config Release
 avply itself is distributed under the GNU LGPL v3.
 See the bundled `LICENSE` (LGPL v3) and `COPYING` (GPL v3) for the full text.
 
-License handling for the dependencies is as follows.
 The copyright notices and license texts of SoundTouch, WebRTC Audio Processing and whisper.cpp are in the `licenses` folder of the release zip.
+License handling for the dependencies is as follows.
 
 - Qt 6.10 (LGPL v3): linked dynamically as DLLs, so users can replace Qt by swapping
   in DLLs of the same name

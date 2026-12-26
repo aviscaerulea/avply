@@ -213,6 +213,7 @@ prompt = "ホゲ管理システム、フガ端末、ピヨ通知の打ち合わ�
 - 音量の上限は 100% で、それを超える増幅には対応しない（小さい発言は音声強調で持ち上げる）
 - 動画の変換には AV1 NVENC に対応した NVIDIA GPU が必要
 - ffmpeg が対応していない音声トラック（iPhone の空間音声など）は、変換すると残らない
+- 字幕の認識中に GPU が使えなくなると `Subtitle:ERR` になり、avply を再起動するまで字幕を作れない
 - 字幕の認識が再生に追い付かない環境では、字幕が出ない区間が続く（小さいモデルへ変更する）
 
 ## ビルド
@@ -254,8 +255,8 @@ cmake --build out-cpu --config Release
 avply 本体は GNU LGPL v3 で配布します。
 全文は同梱の `LICENSE`（LGPL v3）と `COPYING`（GPL v3）を参照してください。
 
-依存ライブラリのライセンス対応は以下のとおりです。
 SoundTouch、WebRTC Audio Processing、whisper.cpp の著作権表示とライセンス文は、配布 zip の `licenses` フォルダーに入れています。
+依存ライブラリのライセンス対応は以下のとおりです。
 
 - Qt `v6.10`（LGPL v3）  
   DLL を動的リンクする。利用者は同名の DLL を差し替えて Qt を入れ替えられる。
