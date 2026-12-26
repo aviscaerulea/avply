@@ -292,7 +292,7 @@ private:
     // 保留中のシーク要求があれば、間隔とフレーム到達を待たずに発行する
     // 再生を再開する操作の直前に呼び、古い位置の音声が鳴るのを防ぐ
     void issuePendingSeekNow();
-    // 再生と一時停止の切り替え。末尾で止まっているときは先頭から再生する
+    // 再生と一時停止の切り替え。停止中に末尾へシークしていたときは先頭から再生する
     void togglePlayback();
     // 相対シークの起点位置（ms）。保留中のシーク要求があればその目標、無ければ再生位置を返す
     qint64 seekBasePosition() const;
@@ -474,6 +474,7 @@ private:
     QTimer  m_seekFrameTimeout;
     qint64  m_pendingSeekMs = -1;
     bool    m_seekAwaitingFrame = false;
+    bool    m_soughtToEnd = false;
 
     // BT ヘッドセットのアイドル復帰時プチノイズ抑制用の常時不可聴トーン出力
     // QMediaPlayer とは独立した QAudioSink で 1kHz / 約 -80dBFS を流し続け、

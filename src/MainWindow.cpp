@@ -263,6 +263,7 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
             this, [this](bool playing) {
         m_playPauseBtn->setIcon(playing ? m_iconPause : m_iconPlay);
         m_isPlaying = playing;
+        if (playing) m_soughtToEnd = false;
         applyTopmostState();
     });
 
@@ -746,6 +747,10 @@ void MainWindow::issueSeek(qint64 ms)
         return;
     }
     m_videoView->setPosition(ms);
+    // 実際より短い尺を持つファイルでは、QMediaPlayer が尺を過ぎた再生位置を尺の値で返す。
+    // 停止した位置が末尾かを再生位置からは判定できないため、停止中のシーク先で覚える
+    const qint64 mediaEndMs = std::min(m_videoView->duration(), static_cast<qint64>(m_info.duration * 1000.0));
+    m_soughtToEnd = !m_videoView->isPlaying() && mediaEndMs > 0 && ms >= mediaEndMs;
     m_pendingSeekMs = -1;
     m_seekTimer.start();
     // 音声のみのファイルと、映像の終端以降へのシークでは映像フレームが届かないため、
@@ -775,9 +780,7 @@ void MainWindow::issuePendingSeekNow()
 void MainWindow::togglePlayback()
 {
     issuePendingSeekNow();
-    const qint64 endMs = std::min(m_videoView->duration(), static_cast<qint64>(m_info.duration * 1000.0));
-    const bool stoppedAtEnd = !m_videoView->isPlaying() && endMs > 0 && m_videoView->position() >= endMs;
-    if (stoppedAtEnd) issueSeek(0);
+    if (m_soughtToEnd) issueSeek(0);
     m_videoView->togglePlay();
 }
 
@@ -827,6 +830,7 @@ void MainWindow::onStop()
 
     m_videoView->pause();
     m_pendingSeekMs = -1;
+    m_soughtToEnd = false;
     m_videoView->setPosition(0);
 
     m_inSet  = false;
@@ -1058,6 +1062,7 @@ void MainWindow::loadFile(const QString& rawPath, bool centerOnMonitor)
     m_seekFrameTimeout.stop();
     m_seekAwaitingFrame = false;
     m_pendingSeekMs = -1;
+    m_soughtToEnd = false;
     m_info = VideoInfo();
     m_filePath.clear();
     setWindowTitle(QStringLiteral("avply"));
