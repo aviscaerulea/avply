@@ -335,7 +335,7 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
 
     // ステージ 1：raw サンプル（interleaved float）を SpeechEnhancer へ投入する。
     // バイパス時は decoder 出力をそのまま、非バイパス時は SoundTouch で時間圧縮した出力を投入する。
-    // APM は内部で 10ms フレーム単位に蓄積して処理し、出力 FIFO へ積む
+    // SpeechEnhancer は ON なら 10ms フレーム単位に蓄積して APM で処理し、OFF なら素通しで、出力 FIFO へ積む
     if (bypass) {
         m_enhancer->pushInterleaved(buf.constData<float>(), inFrames);
     }
