@@ -191,9 +191,8 @@ void Encoder::onReadyReadOutput()
 {
     if (!m_process || m_totalDuration <= 0.0) return;
 
-    // ffmpeg は Windows でロケール（典型的に CP932）の文字を含み得るため fromLocal8Bit を使う。
-    // UTF-8 暗黙変換だとエラーメッセージが化けてユーザに有用な情報が伝わらない
-    const QString text = QString::fromLocal8Bit(m_process->readAllStandardOutput());
+    // ffmpeg はロケールによらず UTF-8 で出力するため、fromLocal8Bit では日本語パスが化ける
+    const QString text = QString::fromUtf8(m_process->readAllStandardOutput());
 
     // 失敗時のエラー説明用に末尾を一定量だけ保持する。
     // ffmpeg のエラー要旨は最終フレーム数行に集約されるため、末尾の固定窓だけで実用十分
