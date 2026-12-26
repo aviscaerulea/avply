@@ -74,16 +74,18 @@ constexpr int kServerRecvTimeoutMs = 2000;
 // その所要時間（通常 1 秒未満）を十分にカバーする上限とする
 constexpr int kForwardRetryIntervalMs = 150;
 constexpr int kForwardRetryTotalMs    = 5000;
+HANDLE g_primaryMutex = nullptr;
 } // namespace
 
 bool SingleInstance::tryBecomePrimary()
 {
     // CreateMutexW のアトミック性で primary を一意に決める
     // 同時複数起動でも新規作成に成功するのは 1 プロセスのみ。
+    // primary は mutex を所有し続ける。終了すると OS が所有権を解放し、待っている後発が検知できる。
     // ハンドルは意図的に保持し続ける（プロセス終了・クラッシュ時に OS が解放するため残留しない）。
     // 転送失敗時のフォールバック primary もこの参照を保持しており、
     // 以降の起動は ERROR_ALREADY_EXISTS でこのプロセスへ転送される
-    const HANDLE mutex = CreateMutexW(nullptr, FALSE,
+    const HANDLE mutex = CreateMutexW(nullptr, TRUE,
         reinterpret_cast<const wchar_t*>(mutexName().utf16()));
     // エラーコードは直後に退避する（以降の処理による上書きを防ぐ防御）
     const DWORD err = GetLastError();
@@ -93,6 +95,7 @@ bool SingleInstance::tryBecomePrimary()
         qWarning("SingleInstance: CreateMutexW failed (error=%lu)", err);
         return true;
     }
+    g_primaryMutex = mutex;
     return err != ERROR_ALREADY_EXISTS;
 }
 
@@ -103,7 +106,7 @@ bool SingleInstance::forwardWithRetry(const QString& arg)
     for (;;) {
         if (tryForwardAndExit(arg)) return true;
         if (timer.elapsed() >= kForwardRetryTotalMs) return false;
-        Sleep(kForwardRetryIntervalMs);
+        if (WaitForSingleObject(g_primaryMutex, kForwardRetryIntervalMs) != WAIT_TIMEOUT) return false;
     }
 }
 
