@@ -103,10 +103,13 @@ void Encoder::encode(const EncodeParams& params)
 
     if (params.mode == EncodeMode::Reencode) {
         if (params.hasVideo) {
+            // av1_nvenc は 4:4:4 と 4:2:2 を受け付けないため、ビット深度を保って 4:2:0 へ揃える
+            QString videoFilter = QStringLiteral("format=nv12|yuv420p|p010le");
             // 幅上限超の場合はアスペクト比を維持してスケールダウン
             if (params.inputWidth > kMaxOutputWidth) {
-                args << "-vf" << QString("scale=%1:-2").arg(kMaxOutputWidth);
+                videoFilter.prepend(QString("scale=%1:-2,").arg(kMaxOutputWidth));
             }
+            args << "-vf" << videoFilter;
 
             args << "-c:v" << "av1_nvenc"
                  << "-rc" << "vbr"

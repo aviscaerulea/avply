@@ -147,6 +147,7 @@ ctest は逐次実行する（`-j` 未指定）。その理由は `build-and-tes
   - spatial-aq 有効（フラット領域・テキストのビット配分改善）
   - libopus 96kbps
   - QWXGA（幅 2048px）超の場合は `scale=2048:-2`
+  - 4:2:0 以外の入力は 8bit / 10bit を保って 4:2:0 へ変換（`format=nv12|yuv420p|p010le`、av1_nvenc の制約）
   - `-hwaccel cuda` で HW デコードを有効化
 - 音声のみ：
   - `-vn` で映像ストリーム除外
