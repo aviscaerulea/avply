@@ -334,13 +334,17 @@ void Encoder::onProcessFinished(int exitCode, QProcess::ExitStatus status)
             // 部分書き込みで生じた壊れた出力ファイルを除去してから失敗を通知する
             QFile::remove(m_params.outputPath);
             // 同名上書き時は退避しておいた元ファイルを復元する
+            QString detail = QStringLiteral("一時ファイルから出力先への移動に失敗しました");
             if (!backupPath.isEmpty() && !QFile::rename(backupPath, m_params.outputPath)) {
                 qWarning("Encoder: 退避ファイル %s の復元に失敗しました",
                          qUtf8Printable(backupPath));
+                detail += QStringLiteral("\n元のファイルを復元できませんでした。"
+                                         "次の退避ファイルの名前を「%1」に戻すと復旧できます。\n%2")
+                    .arg(QFileInfo(m_params.outputPath).fileName(),
+                         QDir::toNativeSeparators(backupPath));
             }
             cleanupTemp();
-            emit finished(false, m_params.outputPath,
-                          "一時ファイルから出力先への移動に失敗しました");
+            emit finished(false, m_params.outputPath, detail);
             return;
         }
         // copy 後の temp 削除失敗時は警告ログを残す
