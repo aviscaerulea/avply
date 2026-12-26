@@ -55,7 +55,7 @@ signals:
     // 認識の進捗が変化したとき発火する（0〜99。100 は finished が確定する）
     void progressChanged(quint64 jobId, int percent);
 
-    // 認識が終了したとき発火する。ok=false は CPU バックエンドの不在・モデルのロード失敗・
+    // 認識が終了したとき発火する。ok=false は CPU バックエンドの不在・モデルのロード失敗・未知の言語コード・
     // PCM 読み込み失敗・mel 計算失敗・認識失敗・メモリ不足・GPU の喪失・取り消し
     void finished(quint64 jobId, bool ok);
 
@@ -69,6 +69,9 @@ private:
     // 初回呼び出しでバックエンド DLL の読み込みと、読み込めたバックエンド名のログ出力も行う
     // CPU バックエンドが無ければ whisper が abort するため、ロードへ進まず false を返す（modelLoadFailed は出さない）
     bool ensureModel(const QString& modelPath);
+
+    // 言語コードをロード済みモデルが受け付けるかの判定
+    bool isLanguageAccepted(const QString& language) const;
 
     // transcribe の本体。取り消しと失敗では false を返す
     bool recognize(const QString& modelPath, const QString& pcmPath,

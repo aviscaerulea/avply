@@ -146,10 +146,19 @@ void WhisperEngine::transcribe(quint64 jobId, const QString& modelPath,
     emit finished(jobId, ok);
 }
 
+bool WhisperEngine::isLanguageAccepted(const QString& language) const
+{
+    if (language == "auto" || !whisper_is_multilingual(m_ctx)) return true;
+    if (whisper_lang_id(language.toUtf8().constData()) >= 0) return true;
+    qWarning() << "WhisperEngine: [subtitle].language に未知の言語コードを指定:" << language;
+    return false;
+}
+
 bool WhisperEngine::recognize(const QString& modelPath, const QString& pcmPath,
                               const QString& language, const QString& prompt)
 {
     if (!ensureModel(modelPath)) return false;
+    if (!isLanguageAccepted(language)) return false;
     if (abortCb(this)) return false;
 
     // PCM を float 列の領域へ直接読む。一時バッファへ読んでから複製すると、長尺で PCM 全体の
