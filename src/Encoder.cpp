@@ -18,8 +18,9 @@ constexpr int kMaxOutputWidth = 2048;
 
 // 同名上書き時の既存ファイル退避リトライ回数と間隔（ms）
 // releaseFileRequested 後も QMediaPlayer バックエンドの OS ハンドル解放は非同期の
-// 可能性があるため、短い間隔でリネームを再試行する。最悪 1 秒 GUI thread をブロックするが、
-// 通常はハンドル解放済みで初回に成功する
+// 可能性があるため、短い間隔でリネームを再試行する。待機だけで最大 1 秒 GUI thread をブロックする。
+// 読めるが削除できないロックでは、QFile::rename が試行ごとに全体コピーを試みるため、
+// ファイルサイズに応じてさらに延びる。通常はハンドル解放済みで初回に成功する
 constexpr int kReplaceRetryCount = 10;
 constexpr int kReplaceRetryIntervalMs = 100;
 
@@ -328,7 +329,8 @@ void Encoder::onProcessFinished(int exitCode, QProcess::ExitStatus status)
             return;
         }
     }
-    // %TEMP% が出力先と別ボリュームだと QFile::rename が失敗するため copy + remove にフォールバックする
+    // QFile::rename は別ボリュームへの移動も内部で処理するが、AV ソフト等が temp を掴んで削除できないと、
+    // コピーを取り消して失敗する。その場合も出力を確定させるため copy で作り、temp の削除失敗は許容する
     if (!QFile::rename(m_tempPath, m_params.outputPath)) {
         if (!QFile::copy(m_tempPath, m_params.outputPath)) {
             // 部分書き込みで生じた壊れた出力ファイルを除去してから失敗を通知する
