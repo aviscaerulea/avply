@@ -24,6 +24,18 @@ constexpr int kMaxOutputWidth = 2048;
 constexpr int kReplaceRetryCount = 10;
 constexpr int kReplaceRetryIntervalMs = 100;
 
+// 字幕を再エンコードせずに書き込める出力形式かの判定
+bool canCopySubtitle(const QString& codec, const QString& outExt)
+{
+    // 書けない字幕が 1 本でもあると、ffmpeg は出力全体を失敗させる
+    static const QHash<QString, QStringList> kWritableCodecs = {
+        { "mp4",  { "mov_text", "ttml", "dvd_subtitle" } },
+        { "mov",  { "mov_text", "ttml", "eia_608" } },
+        { "webm", { "webvtt" } },
+    };
+    return outExt == "mkv" || kWritableCodecs.value(outExt).contains(codec);
+}
+
 // 出力に残すトラックを選ぶ -map 引数の組み立て
 QStringList mapArgs(const EncodeParams& params, const QString& outExt)
 {
@@ -50,7 +62,7 @@ QStringList mapArgs(const EncodeParams& params, const QString& outExt)
             keep = copy || s.decodable;
             break;
         case StreamInfo::Kind::Subtitle:
-            keep = copy && (isIsobmff || isMatroska);
+            keep = copy && canCopySubtitle(s.codec, outExt);
             break;
         }
         if (keep) args << "-map" << QString("0:%1").arg(s.index);

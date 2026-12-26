@@ -155,6 +155,7 @@ The selected range is highlighted in red on the seek bar.
 Because nothing is re-encoded, saving runs at close to disk-copy speed.
 FLAC is the exception: it is compressed again without any quality loss so that the correct length is recorded.
 If the file has several audio or subtitle tracks, all of them are kept.
+Subtitles the output format cannot store (such as CEA-608 in mp4) are dropped.
 
 Conversion runs from "Convert file" in the right-click menu.
 Video is re-encoded to AV1 + Opus, and audio to Opus at 96kbps.

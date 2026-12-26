@@ -12,6 +12,7 @@ struct StreamInfo {
     enum class Kind { Video, Cover, Audio, Subtitle };
     int index = 0;           // ファイル内のストリーム番号（ffmpeg の -map 0:<番号>）
     Kind kind = Kind::Video; // カバー画像（attached_pic）は Video と区別する
+    QString codec;           // コーデック名（例: aac, mov_text）
     bool decodable = true;   // 音声を ffmpeg が復号できるか（音声以外は常に true）
 };
 

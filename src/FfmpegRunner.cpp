@@ -76,10 +76,12 @@ double streamDuration(const QJsonObject& stream)
 std::optional<StreamInfo> parseStream(const QJsonObject& s, bool isCover)
 {
     // ffmpeg が識別できない形式では codec_name が無く、復号器の無い音声では sample_fmt が無い
-    if (s["codec_name"].toString().isEmpty()) return std::nullopt;
+    const QString codec = s["codec_name"].toString();
+    if (codec.isEmpty()) return std::nullopt;
 
     StreamInfo stream;
     stream.index = s["index"].toInt();
+    stream.codec = codec;
     const QString type = s["codec_type"].toString();
     if (type == "video") {
         stream.kind = isCover ? StreamInfo::Kind::Cover : StreamInfo::Kind::Video;
