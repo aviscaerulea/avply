@@ -95,6 +95,8 @@ jobs:
         run: |
           Copy-Item avply.toml out\Release\avply.toml
           Copy-Item avply.toml out\Release\avply.toml.example
+          Copy-Item LICENSE out\Release\LICENSE
+          Copy-Item COPYING out\Release\COPYING
           New-Item -Path out\Release\avply.local.toml -ItemType File
           # 字幕モデルの置き場。Scoop が persist で版をまたいで保持できるよう空で同梱する
           New-Item -Path out\Release\model -ItemType Directory
