@@ -56,6 +56,9 @@ public:
 
     bool isPlaying() const;
 
+    // 再生エンジンが認識しているメディアの尺（ms）を返す。未ロードなら 0
+    qint64 duration() const;
+
     // 末尾到達で自動停止したままかを返す
     bool isPausedAtEnd() const { return m_pausingAtEnd; }
 

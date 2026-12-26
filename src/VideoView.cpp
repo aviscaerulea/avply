@@ -349,6 +349,11 @@ qint64 VideoView::position() const
     return m_player->position();
 }
 
+qint64 VideoView::duration() const
+{
+    return m_player->duration();
+}
+
 void VideoView::setPosition(qint64 ms)
 {
     // 手動シークで末尾自動 pause フラグを解除し、DSP の積み残しと SpeechEnhancer 状態をリセットする。

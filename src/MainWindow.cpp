@@ -165,10 +165,7 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
     });
     connect(m_videoView, &VideoView::wheelScrolled,
             this, &MainWindow::handleWheelInput);
-    connect(m_videoView, &VideoView::playToggleRequested, this, [this]() {
-        issuePendingSeekNow();
-        m_videoView->togglePlay();
-    });
+    connect(m_videoView, &VideoView::playToggleRequested, this, &MainWindow::togglePlayback);
     // QMediaPlayer のロード失敗（InvalidMedia）をユーザへ通知する
     // ffprobe は成功するが Qt backend がデコードできないケース（コーデック非対応等）で発火する
     connect(m_videoView, &VideoView::loadFailed,
@@ -260,10 +257,7 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
     m_playPauseBtn->setIcon(m_iconPlay);
     m_playPauseBtn->setIconSize(iconImgSize);
     connect(m_playPauseBtn, &QPushButton::clicked, this, [this]() {
-        if (m_info.valid) {
-            issuePendingSeekNow();
-            m_videoView->togglePlay();
-        }
+        if (m_info.valid) togglePlayback();
     });
     connect(m_videoView, &VideoView::playbackStateChanged,
             this, [this](bool playing) {
@@ -776,6 +770,15 @@ void MainWindow::flushPendingSeek()
 void MainWindow::issuePendingSeekNow()
 {
     if (m_pendingSeekMs >= 0) issueSeek(m_pendingSeekMs);
+}
+
+void MainWindow::togglePlayback()
+{
+    issuePendingSeekNow();
+    const qint64 endMs = std::min(m_videoView->duration(), static_cast<qint64>(m_info.duration * 1000.0));
+    const bool stoppedAtEnd = !m_videoView->isPlaying() && endMs > 0 && m_videoView->position() >= endMs;
+    if (stoppedAtEnd) issueSeek(0);
+    m_videoView->togglePlay();
 }
 
 qint64 MainWindow::seekBasePosition() const
@@ -1661,10 +1664,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         }
         // オートリピートは消費だけして処理しない（冒頭コメントのトグル系キーの契約）
         if (ke->isAutoRepeat()) return true;
-        if (m_info.duration > 0.0) {
-            issuePendingSeekNow();
-            m_videoView->togglePlay();
-        }
+        if (m_info.duration > 0.0) togglePlayback();
         return true;
     }
     case Qt::Key_Up:
