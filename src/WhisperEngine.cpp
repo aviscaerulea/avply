@@ -211,6 +211,11 @@ void WhisperEngine::transcribe(quint64 jobId, const QString& modelPath,
     }
     std::vector<float>().swap(samples);
 
+    if (abortCb(this)) {
+        emit finished(jobId, false);
+        return;
+    }
+
     const int rc = whisper_full(m_ctx, params, nullptr, 0);
     const bool cancelled = abortCb(this);
     if (rc != 0 && !cancelled) {
