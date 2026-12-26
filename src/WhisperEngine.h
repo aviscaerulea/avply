@@ -2,6 +2,7 @@
 #include <QObject>
 #include <QString>
 #include <atomic>
+#include <exception>
 #include "SubtitleTrack.h"
 
 struct whisper_context;
@@ -19,6 +20,8 @@ struct whisper_state;
 // ggml のバックエンドは初回ロード時に ggml_backend_load_all_from_path() が、exe と同階層の ggml-*.dll と、
 // 環境変数 GGML_BACKEND_PATH があればそれが指す DLL を読み込む（カレントディレクトリは探索しない）。
 // ggml-vulkan.dll があり Vulkan 対応ドライバがあれば GPU、無ければ CPU で動く。
+// GPU を失うと（ドライバの更新、スリープ復帰など）ggml は C++ 例外を投げ、同じプロセスでは復帰できない。
+// 以後の認識はすべて失敗で終え、アプリの再起動まで字幕だけを使えなくする。
 // モデルパスは UTF-8 で渡してよい（whisper.cpp が MSVC 向けに UTF-16 へ変換して開く）
 class WhisperEngine : public QObject {
     Q_OBJECT
@@ -52,8 +55,8 @@ signals:
     // 認識の進捗が変化したとき発火する（0〜99。100 は finished が確定する）
     void progressChanged(quint64 jobId, int percent);
 
-    // 認識が終了したとき発火する。ok=false は CPU バックエンドの不在・モデルのロード失敗・PCM 読み込み失敗・
-    // mel 計算失敗・認識失敗・取り消し
+    // 認識が終了したとき発火する。ok=false は CPU バックエンドの不在・モデルのロード失敗・
+    // PCM 読み込み失敗・mel 計算失敗・認識失敗・メモリ不足・GPU の喪失・取り消し
     void finished(quint64 jobId, bool ok);
 
     // モデルのロードに失敗したとき、finished より先に発火する
@@ -67,6 +70,13 @@ private:
     // CPU バックエンドが無ければ whisper が abort するため、ロードへ進まず false を返す（modelLoadFailed は出さない）
     bool ensureModel(const QString& modelPath);
 
+    // transcribe の本体。取り消しと失敗では false を返す
+    bool recognize(const QString& modelPath, const QString& pcmPath,
+                   const QString& language, const QString& prompt);
+
+    // モデルを解放せずに手放し、以後の認識を止める
+    void disable(const std::exception& e);
+
     // whisper へ渡すコールバック群（user_data は this）
     // whisper_full の呼び出しスレッド（本オブジェクトの所属スレッド）から同期実行される
     static void newSegmentCb(whisper_context* ctx, whisper_state* state, int nNew, void* user);
@@ -75,6 +85,7 @@ private:
 
     whisper_context* m_ctx = nullptr;
     QString          m_loadedModelPath;
+    bool             m_disabled = false;
     // 取り消しの基準値。この値以下の jobId は実行しない（cancelUpTo のコメント参照）
     std::atomic<quint64> m_cancelBelow{0};
     // 実行中ジョブの識別子。コールバックが emit に添える

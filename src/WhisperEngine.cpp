@@ -5,7 +5,10 @@
 #include <QStringList>
 #include <QDebug>
 #include <vector>
+#include <exception>
 #include <limits>
+#include <new>
+#include <utility>
 
 #include <whisper.h>
 #include <ggml.h>
@@ -69,10 +72,23 @@ WhisperEngine::~WhisperEngine()
 
 void WhisperEngine::releaseModel()
 {
-    if (!m_ctx) return;
-    whisper_free(m_ctx);
+    whisper_context* ctx = std::exchange(m_ctx, nullptr);
+    m_loadedModelPath.clear();
+    if (!ctx) return;
+    try {
+        whisper_free(ctx);
+    }
+    catch (const std::exception& e) {
+        disable(e);
+    }
+}
+
+void WhisperEngine::disable(const std::exception& e)
+{
+    qWarning() << "WhisperEngine: 例外のため、再起動まで字幕の認識を止める:" << e.what();
     m_ctx = nullptr;
     m_loadedModelPath.clear();
+    m_disabled = true;
 }
 
 bool WhisperEngine::ensureModel(const QString& modelPath)
@@ -80,6 +96,7 @@ bool WhisperEngine::ensureModel(const QString& modelPath)
     if (m_ctx && m_loadedModelPath == modelPath) return true;
 
     releaseModel();
+    if (m_disabled) return false;
     loadBackendsOnce();
 
     // CPU バックエンドが無いと whisper の初期化は内部の GGML_ASSERT で abort する（例外ではないため捕捉できない）。
@@ -115,15 +132,25 @@ void WhisperEngine::transcribe(quint64 jobId, const QString& modelPath,
         return;
     }
 
-    if (!ensureModel(modelPath)) {
-        emit finished(jobId, false);
-        return;
+    bool ok = false;
+    try {
+        ok = recognize(modelPath, pcmPath, language, prompt);
     }
+    catch (const std::bad_alloc&) {
+        qWarning() << "WhisperEngine: メモリ不足で認識を中断:" << pcmPath;
+        releaseModel();
+    }
+    catch (const std::exception& e) {
+        disable(e);
+    }
+    emit finished(jobId, ok);
+}
 
-    if (abortCb(this)) {
-        emit finished(jobId, false);
-        return;
-    }
+bool WhisperEngine::recognize(const QString& modelPath, const QString& pcmPath,
+                              const QString& language, const QString& prompt)
+{
+    if (!ensureModel(modelPath)) return false;
+    if (abortCb(this)) return false;
 
     // PCM を float 列の領域へ直接読む。一時バッファへ読んでから複製すると、長尺で PCM 全体の
     // 2 倍が一時的に常駐するためだ。PCM は抽出が終わった通常ファイルのため、サイズを事前に検証できる。
@@ -134,32 +161,25 @@ void WhisperEngine::transcribe(quint64 jobId, const QString& modelPath,
         QFile f(pcmPath);
         if (!f.open(QIODevice::ReadOnly)) {
             qWarning() << "WhisperEngine: PCM を開けない:" << pcmPath;
-            emit finished(jobId, false);
-            return;
+            return false;
         }
         const qint64 bytes = f.size();
         if (bytes <= 0 || (bytes % static_cast<qint64>(sizeof(float))) != 0) {
             qWarning() << "WhisperEngine: PCM のサイズが float 列として不正:" << bytes;
-            emit finished(jobId, false);
-            return;
+            return false;
         }
         if (bytes / static_cast<qint64>(sizeof(float)) > std::numeric_limits<int>::max()) {
             qWarning() << "WhisperEngine: PCM のサンプル数が whisper の上限（int）を超える:" << bytes;
-            emit finished(jobId, false);
-            return;
+            return false;
         }
         samples.resize(static_cast<size_t>(bytes) / sizeof(float));
         if (f.read(reinterpret_cast<char*>(samples.data()), bytes) != bytes) {
             qWarning() << "WhisperEngine: PCM の読み込みに失敗:" << pcmPath;
-            emit finished(jobId, false);
-            return;
+            return false;
         }
     }
 
-    if (abortCb(this)) {
-        emit finished(jobId, false);
-        return;
-    }
+    if (abortCb(this)) return false;
 
     whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     // 認識は本スレッドを占有するが、GUI thread と audio thread を圧迫しないよう 1 本残す
@@ -206,22 +226,18 @@ void WhisperEngine::transcribe(quint64 jobId, const QString& modelPath,
     // 副作用として default state の mel は次の認識か releaseModel（whisper_free）まで残る
     if (whisper_pcm_to_mel(m_ctx, samples.data(), static_cast<int>(samples.size()), params.n_threads) != 0) {
         qWarning() << "WhisperEngine: mel スペクトログラムの計算に失敗:" << pcmPath;
-        emit finished(jobId, false);
-        return;
+        return false;
     }
     std::vector<float>().swap(samples);
 
-    if (abortCb(this)) {
-        emit finished(jobId, false);
-        return;
-    }
+    if (abortCb(this)) return false;
 
     const int rc = whisper_full(m_ctx, params, nullptr, 0);
     const bool cancelled = abortCb(this);
     if (rc != 0 && !cancelled) {
         qWarning() << "WhisperEngine: 認識に失敗 rc=" << rc;
     }
-    emit finished(jobId, rc == 0 && !cancelled);
+    return rc == 0 && !cancelled;
 }
 
 void WhisperEngine::newSegmentCb(whisper_context* ctx, whisper_state* /*state*/,

@@ -151,6 +151,12 @@ if(MSVC)
     # target_compile_options 経由では /c65001 が rc.exe に届かない（vcxproj / tlog で実測確認済み）
 endif()
 
+# whisper と ggml の API は extern "C" で、既定の /EHsc はそれらが例外を投げないとみなして catch を無効にする。
+# ggml-vulkan は GPU の喪失を C++ 例外で知らせるため、捕捉するファイルだけ /EHs でコンパイルする
+if(MSVC)
+    set_source_files_properties(src/WhisperEngine.cpp PROPERTIES COMPILE_OPTIONS /EHs)
+endif()
+
 target_link_libraries(avply PRIVATE
     Qt6::Core
     Qt6::Gui
