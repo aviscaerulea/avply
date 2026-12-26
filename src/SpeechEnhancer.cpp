@@ -250,6 +250,13 @@ qsizetype SpeechEnhancer::availableFrames() const
     return remain / m_impl->channels;
 }
 
+// 出力バッファの破棄
+void SpeechEnhancer::discardOutput()
+{
+    m_impl->outBuf.clear();
+    m_impl->outRead = 0;
+}
+
 // 内部状態クリア
 // APM を Initialize し蓄積 / 出力バッファを破棄する。
 void SpeechEnhancer::reset()
@@ -258,6 +265,5 @@ void SpeechEnhancer::reset()
         m_impl->apm->Initialize();
     }
     m_impl->inMono.clear();
-    m_impl->outBuf.clear();
-    m_impl->outRead = 0;
+    discardOutput();
 }

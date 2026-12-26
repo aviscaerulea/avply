@@ -37,6 +37,10 @@ public:
     // 取り出し可能フレーム数
     qsizetype availableFrames() const;
 
+    // 出力バッファの破棄
+    // 取り出し待ちのサンプルだけを捨てる。APM の状態と、10ms に満たない蓄積は残す。
+    void discardOutput();
+
     // 内部状態クリア
     // シーク・ファイル切替時に APM を Initialize し蓄積 / 出力バッファを破棄する。
     void reset();

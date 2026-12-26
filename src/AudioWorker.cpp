@@ -586,10 +586,11 @@ void AudioWorker::reset(qint64 targetMs)
 
 void AudioWorker::pauseOutput()
 {
-    // 方針は AudioWorker.h の宣言コメント。DSP と partial write の蓄積は保持する
     m_pausedGate = true;
     armFadeIn();
     writeFadeOutRamp();
+    m_pendingTail.clear();
+    if (m_enhancer) m_enhancer->discardOutput();
     m_prerollPending = true;
 }
 
