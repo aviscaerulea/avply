@@ -233,7 +233,8 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
     // 放置すると bytesFree() が恒久 0 となり、overflow guard の 2 秒毎破棄だけが続いて
     // 次のファイル切替（forceReset）まで無音が継続する（Aiseesoft Screen Recorder の録画開始で実機再現）。
     // SilenceTone の m_healthCheck タイマと共通の isSinkUnhealthy で不健全を検知し、sink を再生成して自動復帰する。
-    // 能動停止は teardown のみ（直後に m_sink=nullptr）のため、ここでの StoppedState は異常確定。
+    // 能動的に sink を止める recoverSink / forceReset / teardown は、同じ呼び出しの中で再 start か m_sink=nullptr まで
+    // 終える。そのため、ここでの StoppedState は外部要因の停止か start 失敗による異常だ。
     // デバイス完全消失時に毎バッファ再生成が空振りし続けるのを避けるため再試行は 1 秒間隔に絞る
     const bool unhealthy = !m_sinkDev || isSinkUnhealthy(m_sink);
     if (unhealthy) {
