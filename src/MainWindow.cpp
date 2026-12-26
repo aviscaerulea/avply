@@ -589,7 +589,9 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
     // 続いて動画サイズへリサイズされる
     if (hasInitialPath) {
         connect(this, &MainWindow::windowRevealed, this,
-                [this, initialPath]() { loadFile(initialPath, true); },
+                [this, initialPath]() {
+                    if (m_loadGeneration == 0) loadFile(initialPath, true);
+                },
                 Qt::QueuedConnection);
     }
 
