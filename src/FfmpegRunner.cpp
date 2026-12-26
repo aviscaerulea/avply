@@ -97,6 +97,9 @@ VideoInfo parseProbeJson(const QByteArray& jsonBytes, FfmpegResult& result)
             info.codec = s["codec_name"].toString();
             info.width = s["width"].toInt();
             info.height = s["height"].toInt();
+            const QString pixFmt = s["pix_fmt"].toString();
+            info.isRgb = pixFmt.contains("rgb") || pixFmt.contains("bgr")
+                         || pixFmt.contains("gbr") || pixFmt == "pal8";
             info.videoBitrate = jsonToDouble(s["bit_rate"]);
             // フレームレートは "num/den" 形式の文字列で格納されている
             const QString fr = s["avg_frame_rate"].toString();

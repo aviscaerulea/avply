@@ -18,6 +18,7 @@ struct VideoInfo {
     // format 尺を入れる。映像があり duration > 0 なら 0 < videoDuration <= duration が成り立つ
     double videoDuration = 0.0;
     QString codec;             // 映像コーデック名（例: av1, h264）
+    bool isRgb = false;        // 映像の画素形式が RGB 系（パレットを含む）か
     double videoBitrate = 0.0; // 映像ビットレート（bps）
     QString audioCodec;        // 音声コーデック名（例: aac, opus）
     double audioBitrate = 0.0; // 音声ビットレート（bps）

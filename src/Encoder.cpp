@@ -123,6 +123,10 @@ void Encoder::encode(const EncodeParams& params)
             // 単一引用符は、式の中のカンマをフィルタの区切りと解釈させないためのもの
             QString videoFilter = QStringLiteral(
                 "scale=w='if(gt(iw,%1),%1,iw)':h='if(gt(iw,%1),-2,ih)'").arg(kMaxOutputWidth);
+            // swscale は RGB を BT.601 で YUV へ変換するが、行列を明示しないと出力に色空間タグが付かない
+            if (params.inputIsRgb) {
+                videoFilter += QStringLiteral(":out_color_matrix=bt470bg");
+            }
             // av1_nvenc は 4:4:4 と 4:2:2 を受け付けないため、ビット深度を保って 4:2:0 へ揃える
             videoFilter += QStringLiteral(",format=nv12|yuv420p|p010le");
             args << "-vf" << videoFilter;

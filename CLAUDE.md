@@ -148,6 +148,7 @@ ctest は逐次実行する（`-j` 未指定）。その理由は `build-and-tes
   - libopus 96kbps
   - QWXGA（幅 2048px）超の場合は幅 2048px へ縮小（`scale`）。幅は回転メタデータの適用後の値（`iw`）で判定
   - 4:2:0 以外の入力は 8bit / 10bit を保って 4:2:0 へ変換（`format=nv12|yuv420p|p010le`、av1_nvenc の制約）
+  - RGB 系の入力は BT.601 で YUV へ変換し、出力に色空間タグ bt470bg を付ける（`out_color_matrix=bt470bg`）
   - `-hwaccel cuda` で HW デコードを有効化
 - 音声のみ：
   - `-vn` で映像ストリーム除外
