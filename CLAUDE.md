@@ -185,7 +185,7 @@ UI からの編集はせず、実行ファイルと同階層の `avply.toml`（�
 ### 音量設定
 
 `avply.toml` の `[audio].volume` で再生音量の初期値を指定する（既定値・範囲は `avply.toml` のコメントが正だ）。
-再生中の音量変更の入口は `MainWindow::changeVolume` で、操作は README の「キー・マウス操作」節が正だ。
+再生中に音量を増減する操作の入口は `MainWindow::changeVolume` で、`G` キーのリセットだけはこれを通らない（「再生条件の一括リセット（G キー）」節を参照）。操作は README の「キー・マウス操作」節が正だ。
 
 `VideoView::setVolume` が `qBound(0.0, volume, 1.0)` で音量を 0.0〜1.0 へクランプしてから `AudioWorker` へ渡し、1.0 超の増幅は持たない。
 過去に gain > 1.0 のブースト機能を実装したが、gain × playbackRate 高負荷時に resampler overshoot 起因のノイズを解消できず撤去した。
