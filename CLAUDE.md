@@ -200,8 +200,8 @@ UI からの編集はせず、実行ファイルと同階層の `avply.toml`（�
 リセット状態の追跡フラグ `m_gResetActive` は以下のように管理する。
 
 - `toggleGReset` 内で `applyPlaybackState` 経由で直接 setter を更新する
-  （`changePlaybackRate` 等の公開関数は経由しない）
-- 公開関数 `changePlaybackRate` / `changeVolume` / `toggleSpeechEnhance` の末尾で
+  （`changePlaybackRate` 等は経由しない）
+- `changePlaybackRate` / `changeVolume` / `toggleSpeechEnhance` の末尾で
   `m_gResetActive = false` にクリアする
 - これによりリセット状態中にユーザが任意の関連項目を手動操作すると自動でフラグが落ち、
   次の `G` 押下は再び「中立値リセット」として動作する
