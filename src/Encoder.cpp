@@ -94,8 +94,10 @@ void Encoder::encode(const EncodeParams& params)
     args << "-y"
          << "-hide_banner";
 
-    // 映像入力かつ再エンコード時のみ NVENC のための CUDA HW デコードを使う
-    if (params.mode == EncodeMode::Reencode && params.hasVideo) {
+    // 映像入力かつ再エンコード時のみ NVENC のための CUDA HW デコードを使う。
+    // VP8 と AV1 は、途中で解像度が上がると NVDEC が以降のフレームを捨て、ffmpeg が正常終了するため除く
+    if (params.mode == EncodeMode::Reencode && params.hasVideo
+        && params.videoCodec != "vp8" && params.videoCodec != "av1") {
         args << "-hwaccel" << "cuda";
     }
 

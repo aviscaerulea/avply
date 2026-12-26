@@ -914,6 +914,7 @@ void MainWindow::startOrCancel(EncodeMode mode)
     params.inSec        = effectiveIn;
     params.outSec       = effectiveOut;
     params.hasVideo     = !isAudioOnly();
+    params.videoCodec   = m_info.codec;
     params.inputIsRgb   = m_info.isRgb;
     // 入力名が既に _mod 形式なら OutputNamer は同名パスを返すため、置換上書きを許可する
     params.allowOverwrite = OutputNamer::isModName(m_filePath);

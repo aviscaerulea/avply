@@ -17,6 +17,7 @@ struct EncodeParams {
     double inSec = 0.0;        // カット開始位置（秒）
     double outSec = 0.0;       // カット終了位置（秒）
     bool hasVideo = true;      // 入力に映像ストリームを含むか（false なら音声のみ）
+    QString videoCodec;        // 入力映像のコーデック名（ffprobe の表記。例: av1, h264）
     bool inputIsRgb = false;   // 入力映像の画素形式が RGB 系か（出力の色空間の指定に使用）
     bool allowOverwrite = false; // 出力先が既存でも置換上書きを許可する（入力名が _mod 形式のとき）
 };
