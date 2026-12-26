@@ -779,6 +779,12 @@ qint64 MainWindow::seekBasePosition() const
     return m_pendingSeekMs >= 0 ? m_pendingSeekMs : m_videoView->position();
 }
 
+double MainWindow::rangePointSec() const
+{
+    if (m_pendingSeekMs >= 0) return m_pendingSeekMs / 1000.0;
+    return sliderToSec(m_seekSlider->value());
+}
+
 void MainWindow::onPlayerPositionChanged(qint64 ms)
 {
     const double sec = ms / 1000.0;
@@ -794,14 +800,14 @@ void MainWindow::onPlayerPositionChanged(qint64 ms)
 
 void MainWindow::onSetIn()
 {
-    m_inSec = sliderToSec(m_seekSlider->value());
+    m_inSec = rangePointSec();
     m_inSet = true;
     updateRangeMarkers();
 }
 
 void MainWindow::onSetOut()
 {
-    m_outSec = sliderToSec(m_seekSlider->value());
+    m_outSec = rangePointSec();
     m_outSet = true;
     updateRangeMarkers();
 }

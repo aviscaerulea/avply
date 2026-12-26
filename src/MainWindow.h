@@ -295,6 +295,8 @@ private:
     void issuePendingSeekNow();
     // 相対シークの起点位置（ms）。保留中のシーク要求があればその目標、無ければ再生位置を返す
     qint64 seekBasePosition() const;
+    // 区間の端に使う現在位置（秒）
+    double rangePointSec() const;
 
     // 現在のシークスライダー位置から SeekPreview の表示位置を更新する
     void updateSeekPreviewPosition(int x);
