@@ -8,12 +8,15 @@
 #include <QFile>
 #include <QDir>
 #include <QObject>
+#include <algorithm>
+#include <cmath>
 
 namespace Ffmpeg {
 
 namespace {
 
 constexpr const char* kDemuxErrorText = "Error during demuxing";
+constexpr double kWaveformThinMinSec = 600.0;
 
 // 入力の読み取りエラーのうち、データ破損以外によるものの判定
 bool hasDemuxIoError(const QString& output)
@@ -130,6 +133,32 @@ VideoInfo parseProbeJson(const QByteArray& jsonBytes, FfmpegResult& result)
     info.valid = true;
     result = {true, {}};
     return info;
+}
+
+// 波形 PNG を描くフィルタ列の組み立て
+QString waveformFilter(const QSize& size, double durationSec)
+{
+    QString filter = QStringLiteral("[0:a]");
+    const bool thin = durationSec >= kWaveformThinMinSec;
+    if (thin) {
+        // showwavespic は全サンプルをメモリに溜めてから描くため、長尺では音量の平均を保って間引く。
+        // 1 列あたりのサンプル数の端数を切り捨てて描くので、1 列 4096 サンプル以上を残して横ずれを防ぐ
+        const int rate = std::max(1000, static_cast<int>(std::ceil(4096.0 * size.width() / durationSec)));
+        filter += QStringLiteral("aresample=16000,aeval=abs(val(ch)):c=same,aresample=%1,aformat=s16p,").arg(rate);
+    }
+    // showwavespic は音声のある部分だけを全幅に描くため、先頭と途中と末尾の空白を無音で埋めて全長に揃える
+    filter += QStringLiteral("aresample=async=1:first_pts=0,");
+    if (durationSec > 0.0) {
+        filter += QStringLiteral("apad=whole_dur=%1,").arg(QString::number(durationSec, 'f', 6));
+    }
+    if (thin) {
+        filter += QStringLiteral("asetnsamples=n=4096:p=0,");
+    }
+    // scale=cbrt で小音量サンプルをさらに強調（会議録の小声を浮き上がらせる）、
+    // draw=full で各サンプルの画素を直接描く（既定の draw=scale は画素値をスケールして描く）
+    filter += QStringLiteral("showwavespic=s=%1x%2:colors=#4080C0:scale=cbrt:draw=full")
+        .arg(size.width()).arg(size.height());
+    return filter;
 }
 
 } // namespace
@@ -269,20 +298,10 @@ QProcess* generateWaveform(
     QObject* parent,
     std::function<void(bool ok, const QString& outputPath)> callback)
 {
-    // showwavespic フィルタで全長分の波形を PNG 出力する
-    // scale=cbrt で小音量サンプルをさらに強調（会議録の小声を浮き上がらせる）、
-    // draw=full で各サンプルの画素を直接描く（既定の draw=scale は画素値をスケールして描く）
-    // showwavespic は音声のある部分だけを全幅に描くため、先頭と途中と末尾の空白を無音で埋めて全長に揃える
-    QString filterStr = QStringLiteral("[0:a]aresample=async=1:first_pts=0,");
-    if (durationSec > 0.0) {
-        filterStr += QString("apad=whole_dur=%1,").arg(QString::number(durationSec, 'f', 6));
-    }
-    filterStr += QString("showwavespic=s=%1x%2:colors=#4080C0:scale=cbrt:draw=full")
-        .arg(size.width()).arg(size.height());
     const QStringList args = {
         "-y",
         "-i", inputPath,
-        "-lavfi", filterStr,
+        "-lavfi", waveformFilter(size, durationSec),
         "-frames:v", "1",
         outputPath
     };

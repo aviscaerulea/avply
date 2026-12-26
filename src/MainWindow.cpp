@@ -2070,7 +2070,7 @@ QString MainWindow::waveformCachePath(const QString& inputPath) const
     // 60 日アクセスのないものを削除する
     const QString key = fi.absoluteFilePath()
         + "@" + QString::number(fi.lastModified().toMSecsSinceEpoch())
-        + "|cbrt|sync";
+        + "|cbrt|sync|thin";
     const QString tmpDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
     // QCryptographicHash で決定論的なハッシュ値を得る
     // qHash はプロセスごとにシードがランダム化されるため、再起動で衝突せずキャッシュが機能しなくなる
