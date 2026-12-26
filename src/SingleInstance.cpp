@@ -52,6 +52,14 @@ QString mutexName()
     return QStringLiteral("Local\\avply-single-") + user;
 }
 
+// IPC サーバのパイプの有無の判定
+bool pipeExists()
+{
+    const QString path = QStringLiteral("\\\\.\\pipe\\") + pipeName();
+    if (WaitNamedPipeW(reinterpret_cast<const wchar_t*>(path.utf16()), 1)) return true;
+    return GetLastError() != ERROR_FILE_NOT_FOUND;
+}
+
 // プロトコルマジック
 // 同名パイプを別アプリが listen している場合に「相手が avply か」を判別するための識別子。
 // 送信側は magic + UTF-8 path + '\n' を送り、ack を受けて初めて「既存 avply あり」と判断する。
@@ -106,7 +114,11 @@ bool SingleInstance::forwardWithRetry(const QString& arg)
     for (;;) {
         if (tryForwardAndExit(arg)) return true;
         if (timer.elapsed() >= kForwardRetryTotalMs) return false;
-        if (WaitForSingleObject(g_primaryMutex, kForwardRetryIntervalMs) != WAIT_TIMEOUT) return false;
+        if (WaitForSingleObject(g_primaryMutex, kForwardRetryIntervalMs) != WAIT_TIMEOUT) {
+            if (!pipeExists()) return false;
+            // 所有権の取得後は WaitForSingleObject が待たずに返るため、ここで間隔を空ける
+            Sleep(kForwardRetryIntervalMs);
+        }
     }
 }
 

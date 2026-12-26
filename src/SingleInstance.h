@@ -27,7 +27,8 @@ bool tryForwardAndExit(const QString& arg);
 // リトライ付きの引数転送
 // 既存 primary が起動直後で listen 未開始のケースを吸収するため、
 // tryForwardAndExit を一定間隔でリトライする。
-// 戻り値 false：タイムアウト、または primary の終了を検知。呼び出し側が primary として続行する
+// 戻り値 false：タイムアウト、または primary の終了（mutex が解放され、パイプも存在しない）を検知。
+// 呼び出し側が primary として続行する
 // tryBecomePrimary が false を返した後に、同じスレッドから呼ぶ（mutex の所有権がスレッドに付くため）
 bool forwardWithRetry(const QString& arg);
 
