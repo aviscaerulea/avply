@@ -2016,7 +2016,7 @@ QString MainWindow::waveformCachePath(const QString& inputPath) const
     // 60 日アクセスのないものを削除する
     const QString key = fi.absoluteFilePath()
         + "@" + QString::number(fi.lastModified().toMSecsSinceEpoch())
-        + "|cbrt";
+        + "|cbrt|sync";
     const QString tmpDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
     // QCryptographicHash で決定論的なハッシュ値を得る
     // qHash はプロセスごとにシードがランダム化されるため、再起動で衝突せずキャッシュが機能しなくなる
@@ -2048,7 +2048,7 @@ void MainWindow::startWaveformGeneration(const QString& inputPath)
     m_waveformProcOutPath = cachePath;
     m_waveformProc = Ffmpeg::generateWaveform(
         m_ffmpegPath, inputPath, cachePath,
-        QSize(kWaveformW, kWaveformH), this,
+        QSize(kWaveformW, kWaveformH), m_info.duration, this,
         [this, cachePath](bool ok, const QString& /*outputPath*/) {
         m_waveformProc = nullptr;
         m_waveformProcOutPath.clear();

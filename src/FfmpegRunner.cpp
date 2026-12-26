@@ -241,14 +241,19 @@ QProcess* generateWaveform(
     const QString& inputPath,
     const QString& outputPath,
     const QSize& size,
+    double durationSec,
     QObject* parent,
     std::function<void(bool ok, const QString& outputPath)> callback)
 {
     // showwavespic フィルタで全長分の波形を PNG 出力する
     // scale=cbrt で小音量サンプルをさらに強調（会議録の小声を浮き上がらせる）、
     // draw=full で各サンプルの画素を直接描く（既定の draw=scale は画素値をスケールして描く）
-    const QString filterStr = QString(
-        "[0:a]showwavespic=s=%1x%2:colors=#4080C0:scale=cbrt:draw=full")
+    // showwavespic は音声のある部分だけを全幅に描くため、先頭と途中と末尾の空白を無音で埋めて全長に揃える
+    QString filterStr = QStringLiteral("[0:a]aresample=async=1:first_pts=0,");
+    if (durationSec > 0.0) {
+        filterStr += QString("apad=whole_dur=%1,").arg(QString::number(durationSec, 'f', 6));
+    }
+    filterStr += QString("showwavespic=s=%1x%2:colors=#4080C0:scale=cbrt:draw=full")
         .arg(size.width()).arg(size.height());
     const QStringList args = {
         "-y",
