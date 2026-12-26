@@ -16,6 +16,9 @@
 !/Taskfile.yml
 
 # 管理対象ディレクトリ
+!/.claude/
+!/.claude/rules/
+!/.claude/rules/**
 !/.github/
 !/.github/**
 !/docs/
