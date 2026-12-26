@@ -358,7 +358,7 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
 
     // シーク要求スロットル：先頭は即時、後続は最小 40ms 間隔かつ直前シークの映像フレーム到達後に最新値を反映する。
     // 固定間隔だけで発行すると、長い GOP の動画（キーフレーム 5 秒間隔の AV1 等）で 1 回のシークが
-    // 間隔内に表示まで至らず次のシークに上書きされ続け、ドラッグ中に映像が止まったままになるためだ。
+    // 間隔内に表示まで至らず次のシークに上書きされ続け、ドラッグや長押しの間は映像が止まったままになるためだ。
     // タイムアウト 1000ms は、フレームが届かないシーク（映像の終端より後ろ等）で待ちが永続しないための上限
     m_seekTimer.setSingleShot(true);
     m_seekTimer.setInterval(40);
@@ -722,12 +722,16 @@ void MainWindow::onSeekSliderChanged(int value)
 {
     if (m_info.duration <= 0.0) return;
     const qint64 ms = static_cast<qint64>(sliderToSec(value) * 1000.0);
-    // 最新値だけを保留し、発行条件を満たしていれば即時に発行する
+    requestSeek(ms);
+}
+
+void MainWindow::requestSeek(qint64 ms)
+{
     m_pendingSeekMs = ms;
     flushPendingSeek();
 }
 
-void MainWindow::issueSliderSeek(qint64 ms)
+void MainWindow::issueSeek(qint64 ms)
 {
     m_videoView->setPosition(ms);
     m_pendingSeekMs = -1;
@@ -741,7 +745,7 @@ void MainWindow::flushPendingSeek()
 {
     if (m_pendingSeekMs < 0) return;
     if (m_seekTimer.isActive() || m_seekAwaitingFrame) return;
-    issueSliderSeek(m_pendingSeekMs);
+    issueSeek(m_pendingSeekMs);
 }
 
 qint64 MainWindow::seekBasePosition() const
@@ -1722,8 +1726,7 @@ void MainWindow::seekRelative(int deltaMs)
     //（stepFrame と同じ理由。VideoView::setPosition と play() のコメントを参照）
     if (deltaMs > 0 && pos >= durationMs) return;
     const qint64 newPos = qBound(qint64(0), pos + deltaMs, durationMs);
-    m_pendingSeekMs = -1;
-    m_videoView->setPosition(newPos);
+    requestSeek(newPos);
 }
 
 void MainWindow::stepFrame(int dir)
@@ -1752,8 +1755,7 @@ void MainWindow::stepFrame(int dir)
 
     // コマ送りは静止画の確認操作のため、再生中なら先に一時停止する（MPC-HC・mpv と同じ挙動）
     m_videoView->pause();
-    m_pendingSeekMs = -1;
-    m_videoView->setPosition(static_cast<qint64>(std::llround(targetMs)));
+    requestSeek(static_cast<qint64>(std::llround(targetMs)));
 }
 
 void MainWindow::changePlaybackRate(qreal delta)

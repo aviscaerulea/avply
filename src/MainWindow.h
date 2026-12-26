@@ -282,8 +282,11 @@ private:
     // 表示中の再呼び出しは前面化だけ行う
     void showShortcutHelp();
 
-    // シークバー由来のシークを即時発行し、最小間隔タイマとフレーム待ちを開始する
-    void issueSliderSeek(qint64 ms);
+    // シーク要求（シークバー、キー、ホイール、コマ送り）の受け口
+    // 最新値だけを保留し、発行条件を満たしていれば即時に発行する
+    void requestSeek(qint64 ms);
+    // シークを即時発行し、最小間隔タイマとフレーム待ちを開始する
+    void issueSeek(qint64 ms);
     // 保留中のシーク要求があり、最小間隔の満了とフレーム到達の両方を満たしていれば発行する
     void flushPendingSeek();
     // 相対シークの起点位置（ms）。保留中のシーク要求があればその目標、無ければ再生位置を返す
@@ -456,7 +459,7 @@ private:
     // QMessageBox::critical のネストイベントループ中に D&D 等で loadFile が呼ばれても無視する
     bool m_loadInhibited = false;
 
-    // シークバー由来のシーク要求のスロットル（連続 valueChanged を間引く）
+    // シーク要求のスロットル（シークバーのドラッグ、キーの長押し、ホイールの連続入力を間引く）
     // 次のシークは、最小間隔 m_seekTimer の満了と、直前シークの映像フレーム到達の両方を待って発行する。
     // フレームが届かない場合（映像の終端より後ろへのシーク等）は m_seekFrameTimeout で待ちを打ち切る
     QTimer  m_seekTimer;

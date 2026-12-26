@@ -107,7 +107,7 @@ signals:
     void firstFrameRendered();
 
     // 映像フレームが video sink へ届くたびに emit する（GUI thread へ queued 配送）
-    // MainWindow がシークバードラッグ中のシーク発行を、直前シークのフレーム到達まで待つために使う
+    // MainWindow が連続するシークの発行を、直前シークのフレーム到達まで待つために使う
     void videoFrameArrived();
 
     // 右クリックでコンテキストメニュー要求が発生したとき emit する
