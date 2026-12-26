@@ -99,12 +99,23 @@ void Encoder::encode(const EncodeParams& params)
         args << "-hwaccel" << "cuda";
     }
 
-    // B フレームを含む AVI では先頭への入力シークが失敗し、次のキーフレームから出力されるため、0 のときは付けない
-    if (params.inSec > 0.0) {
+    // B フレームを含む AVI では、先頭から約 0.13 秒（3/23 秒）以内への入力シークが失敗し、
+    // 次のキーフレームから出力される
+    const bool nearAviHead = params.inSec < 3.0 / 23.0
+        && QFileInfo(params.inputPath).suffix().compare("avi", Qt::CaseInsensitive) == 0;
+    if (params.inSec > 0.0 && !nearAviHead) {
         args << "-ss" << QString::number(params.inSec, 'f', 3);
     }
-    args << "-i" << params.inputPath
-         << "-t" << QString::number(m_totalDuration, 'f', 3);
+    args << "-i" << params.inputPath;
+    if (nearAviHead && params.mode == EncodeMode::StreamCopy) {
+        args << "-t" << QString::number(params.outSec, 'f', 3);
+    }
+    else {
+        if (nearAviHead && params.inSec > 0.0) {
+            args << "-ss" << QString::number(params.inSec, 'f', 3);
+        }
+        args << "-t" << QString::number(m_totalDuration, 'f', 3);
+    }
 
     if (params.mode == EncodeMode::Reencode) {
         if (params.hasVideo) {
