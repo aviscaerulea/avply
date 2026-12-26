@@ -26,7 +26,7 @@ namespace {
 
 // ログハンドラ
 // Qt メッセージのうち Warning / Critical / Fatal のみを exe と同フォルダの avply.log に書き出す。
-// Debug / Info はログ膨張を避けて除外する。起動ごとにファイルを上書きリセットし、
+// Debug / Info はログ膨張を避けて除外する。起動後に最初の 1 件を書くときにファイルを空にし（警告のない起動では前回の内容が残る）、
 // QMutex で複数スレッドからの同時書き込みを直列化する。
 // OutputDebugString 経路（VS デバッガ表示）は GUI thread からは全レベル、非 GUI thread からは Warning 以上のみ通す。
 void avplyMessageHandler(QtMsgType type, const QMessageLogContext& ctx, const QString& msg)
