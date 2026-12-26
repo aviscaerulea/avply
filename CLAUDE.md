@@ -144,7 +144,7 @@ ctest は逐次実行する（`-j` 未指定）。その理由は `build-and-tes
 - 動画あり：
   - av1_nvenc, rc=vbr, cq=28, preset=p6
   - GOP 120 フレーム（30fps 想定で 4 秒間隔のキーフレーム）
-  - spatial_aq 有効（フラット領域・テキストのビット配分改善）
+  - spatial-aq 有効（フラット領域・テキストのビット配分改善）
   - libopus 96kbps
   - QWXGA（幅 2048px）超の場合は `scale=2048:-2`
   - `-hwaccel cuda` で HW デコードを有効化
