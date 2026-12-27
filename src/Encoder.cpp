@@ -100,6 +100,22 @@ QStringList mapArgs(const EncodeParams& params, const QString& outExt)
     return args;
 }
 
+// ストリームコピーで書き込めない音声を PCM へ書き直す引数の組み立て
+QStringList pcmRewriteArgs(const EncodeParams& params, const QString& outExt)
+{
+    if (outExt != "mp4") return {};
+    QStringList args;
+    int audioIndex = 0;
+    for (const StreamInfo& s : params.streams) {
+        if (s.kind != StreamInfo::Kind::Audio) continue;
+        if (s.codec == "pcm_mulaw" || s.codec == "pcm_alaw") {
+            args << QString("-c:a:%1").arg(audioIndex) << "pcm_s16le";
+        }
+        ++audioIndex;
+    }
+    return args;
+}
+
 // ストリームコピーの出力を 0 秒から始める引数の組み立て
 QStringList zeroStartArgs(const EncodeParams& params, const QString& outExt)
 {
@@ -245,7 +261,7 @@ void Encoder::encode(const EncodeParams& params)
     }
     else {
         // ストリームコピー：再エンコードせずキーフレーム単位で切り出す
-        args << "-c" << "copy" << zeroStartArgs(params, outExt);
+        args << "-c" << "copy" << pcmRewriteArgs(params, outExt) << zeroStartArgs(params, outExt);
         // flac の muxer は、コピーでは STREAMINFO に元の全長を残すため、可逆のまま圧縮し直す。
         // エンコーダは -strict experimental がないと 32bit を 24bit へ下げる
         if (outExt == "flac") {

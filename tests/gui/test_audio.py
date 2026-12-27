@@ -12,11 +12,13 @@ import pytest
 import media
 from audio_loopback import (
     SAMPLE_RATE, LoopbackRecorder, click_levels, dominant_frequency, longest_silence_ms, onset_offsets,
+    silence_count,
 )
 from conftest import WORK_DIR
 
 CLICK_LIMIT = 0.1
 DROPOUT_LIMIT_MS = 1.0
+SILENCE_MS = 300
 ONSET_OFFSET_LIMIT = 0.05
 RECORDER_WARMUP = SAMPLE_RATE // 10
 HALF_SECOND = SAMPLE_RATE // 2
@@ -74,16 +76,33 @@ def test_steady_tone_is_clean(launch, media_dir):
     assert_full_volume(samples)
 
 
-@pytest.mark.parametrize(
-    ("name", "keys"),
-    [
-        ("volume", [("down",), ("down",), ("down",), ("up",), ("g",), ("g",)]),
-        ("volume_to_zero", [("down",)] * 20 + [("g",)]),
-    ],
-)
-def test_volume_change_is_clean(launch, media_dir, name, keys):
+def test_volume_change_is_clean(launch, media_dir):
     app = launch(media.make_tone(media_dir / "a.wav", 60, *PCM))
-    samples = record(app, name, repeat(app, keys, 0.7 if name == "volume" else 0.05))
+    keys = [("down",), ("down",), ("down",), ("up",), ("g",), ("g",)]
+    samples = record(app, "volume", repeat(app, keys))
+    assert_no_click(samples)
+    assert_full_volume(samples[-HALF_SECOND:])
+
+
+def test_zero_volume_is_silent_and_clean(launch, media_dir):
+    app = launch(media.make_tone(media_dir / "a.wav", 60, *PCM))
+
+    def mute_and_restore():
+        repeat(app, [("down",)] * 20, 0.05)()
+        time.sleep(0.7)
+        app.press("g")
+
+    samples = record(app, "volume_to_zero", mute_and_restore)
+    assert silence_count(samples, SILENCE_MS) == 1, "音量 0% で無音になっていない"
+    assert_no_click(samples)
+    assert_full_volume(samples[-HALF_SECOND:])
+
+
+def test_pause_is_silent_and_clean(launch, media_dir):
+    app = launch(media.make_tone(media_dir / "a.wav", 60, *PCM))
+    cycles = 3
+    samples = record(app, "pause", repeat(app, [("space",)] * 2 * cycles))
+    assert silence_count(samples, SILENCE_MS) == cycles, "一時停止で無音になっていない"
     assert_no_click(samples)
     assert_full_volume(samples[-HALF_SECOND:])
 
@@ -91,7 +110,6 @@ def test_volume_change_is_clean(launch, media_dir, name, keys):
 @pytest.mark.parametrize(
     ("name", "keys"),
     [
-        ("pause", [("space",)] * 6),
         ("seek", [("right",), ("right",), ("left",), ("right", "shift"), ("left", "shift")]),
         ("clarity", [("c",)] * 6),
         ("speed", [("up", "ctrl"), ("down", "ctrl")] * 3),
@@ -138,6 +156,12 @@ def test_plays_default_audio_track(launch, media_dir):
     assert "flac" in app.status().info
     samples = record(app, "default_track", lambda: None)
     assert dominant_frequency(samples) == pytest.approx(media.SECOND_TONE_HZ, abs=5)
+
+
+def test_plays_pcm_audio_in_mp4(launch, media_dir):
+    source = media.make_telephone_movie(media_dir / "a.mp4", 12, "pcm_s16le", "mp4")
+    samples = record(launch(source), "pcm_in_mp4", lambda: None)
+    assert dominant_frequency(samples) == pytest.approx(media.TONE_HZ, abs=5)
 
 
 def test_speed_change_keeps_pitch(launch, media_dir):

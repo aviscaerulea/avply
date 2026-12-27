@@ -110,6 +110,7 @@ Select a range first, then run the trim.
 The selected range is highlighted in red on the seek bar.
 Because nothing is re-encoded, saving runs at close to disk-copy speed.
 FLAC is the exception: it is compressed again without any quality loss so that the correct length is recorded.
+G.711 audio in mp4 (used by IP phone recordings and security cameras, for example) is rewritten as PCM because it cannot be written to mp4.
 If the file has several audio or subtitle tracks, all of them are kept.
 Subtitles the output format cannot store (such as CEA-608 in mp4) are dropped.
 

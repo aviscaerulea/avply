@@ -245,6 +245,12 @@ def longest_silence_ms(samples: np.ndarray) -> float:
     return float((np.diff(sounding).max() - 1) / SAMPLE_RATE * 1000)
 
 
+def silence_count(samples: np.ndarray, at_least_ms: float) -> int:
+    """音と音の間にある、指定した長さ以上の無音の数"""
+    sounding = np.flatnonzero(np.abs(samples) > 1e-7)
+    return int(np.count_nonzero(np.diff(sounding) > at_least_ms / 1000 * SAMPLE_RATE))
+
+
 def onset_offsets(samples: np.ndarray, amplitude: float) -> list[float]:
     """0.1 秒を超える無音が明けるたびの、最初の 20ms の平均値の大きさ（振幅との比）"""
     sounding = np.flatnonzero(np.abs(samples) > 1e-7)

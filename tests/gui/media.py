@@ -156,6 +156,18 @@ def make_webm(path: Path, seconds: float, video_encoder: str, keyframe_seconds: 
     return path
 
 
+def make_telephone_movie(path: Path, seconds: float, audio_encoder: str, container: str = "mov") -> Path:
+    """8kHz モノラルの音声が入った動画の作成
+
+    mp4 の muxer は G.711 を書けないため、既定では拡張子によらず mov として書く。
+    """
+    ffmpeg(
+        *video_input(seconds), *tone_input(seconds, layout="mono"), *H264,
+        "-c:a", audio_encoder, "-ar", "8000", "-f", container, path,
+    )
+    return path
+
+
 def make_tone(path: Path, seconds: float, *encoder: str) -> Path:
     """正弦波だけの音声ファイルの作成"""
     ffmpeg(*tone_input(seconds), *encoder, path)

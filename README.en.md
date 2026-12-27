@@ -154,6 +154,7 @@ Select a range first, then run the trim.
 The selected range is highlighted in red on the seek bar.
 Because nothing is re-encoded, saving runs at close to disk-copy speed.
 FLAC is the exception: it is compressed again without any quality loss so that the correct length is recorded.
+G.711 audio in mp4 (used by IP phone recordings and security cameras, for example) is rewritten as PCM because it cannot be written to mp4.
 If the file has several audio or subtitle tracks, all of them are kept.
 Subtitles the output format cannot store (such as CEA-608 in mp4) are dropped.
 
@@ -223,6 +224,8 @@ These are stored in the registry and kept for the next launch.
 - Video conversion requires an NVIDIA GPU with AV1 NVENC support
 - Audio tracks ffmpeg cannot decode (such as iPhone spatial audio) are dropped by conversion
 - If the GPU is lost during recognition, avply shows `Subtitle:ERR` and cannot create subtitles until it is restarted
+- If GPU memory runs out during recognition, avply may be unable to create subtitles until it is restarted, or may exit
+  (switch to a smaller model)
 - Where recognition cannot keep up with playback, stretches without subtitles continue
   (switch to a smaller model)
 
@@ -265,7 +268,7 @@ cmake --build out-cpu --config Release
 avply itself is distributed under the GNU LGPL v3.
 See the bundled `LICENSE` (LGPL v3) and `COPYING` (GPL v3) for the full text.
 
-The copyright notices and license texts of SoundTouch, WebRTC Audio Processing and whisper.cpp are in the `licenses` folder of the release zip.
+The copyright notices and license texts of Qt, FFmpeg, SoundTouch, WebRTC Audio Processing and whisper.cpp are in the `licenses` folder of the release zip.
 License handling for the dependencies is as follows.
 
 - Qt 6.10 (LGPL v3): linked dynamically as DLLs, so users can replace Qt by swapping

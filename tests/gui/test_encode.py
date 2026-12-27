@@ -24,6 +24,9 @@ MAKERS = {
     "vp8.ogg": lambda path: media.make_webm(path, MOVIE_SECONDS, "libvpx", 1),
     "vp8.opus": lambda path: media.make_webm(path, MOVIE_SECONDS, "libvpx", 1),
     "two_audio.opus": lambda path: media.make_two_track_opus(path, MOVIE_SECONDS),
+    "mulaw.mp4": lambda path: media.make_telephone_movie(path, MOVIE_SECONDS, "pcm_mulaw"),
+    "alaw.mp4": lambda path: media.make_telephone_movie(path, MOVIE_SECONDS, "pcm_alaw"),
+    "mulaw.mov": lambda path: media.make_telephone_movie(path, MOVIE_SECONDS, "pcm_mulaw"),
     "32bit.flac": lambda path: media.make_tone(
         path, MOVIE_SECONDS, "-c:a", "flac", "-sample_fmt", "s32",
         "-bits_per_raw_sample", "32", "-strict", "experimental",
@@ -32,6 +35,7 @@ MAKERS = {
 
 
 UNWRITABLE_KINDS = {"mov_text.mkv": "subtitle", "video.opus": "video"}
+REWRITTEN_AS_PCM = {"mulaw.mp4", "alaw.mp4"}
 
 
 def streams_of(path: Path) -> list[tuple]:
@@ -69,7 +73,10 @@ def test_trim_keeps_writable_streams_and_length(launch, media_dir, shoot, name):
     wait_until(lambda: output.exists() or app.dialogs(), 20, "トリムの完了")
     assert output.exists(), f"ダイアログが開いた：{app.dialogs()}"
     kept = [s for s in streams_of(source) if s[0] != UNWRITABLE_KINDS.get(name)]
-    assert streams_of(output) == kept
+    if name in REWRITTEN_AS_PCM:
+        assert [codec for _, codec, _ in streams_of(output)] == ["h264", "pcm_s16le"]
+    else:
+        assert streams_of(output) == kept
     assert media.duration_of(output) == pytest.approx(SEEK_SECONDS, abs=1.1)
     assert media.decoded_seconds(output) == pytest.approx(SEEK_SECONDS, abs=1.1)
     assert media.start_times_of(output) == pytest.approx([0] * len(kept), abs=0.1)
