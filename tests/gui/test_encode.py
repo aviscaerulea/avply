@@ -39,28 +39,40 @@ def streams_of(path: Path) -> list[tuple]:
     ]
 
 
-def trim_five_seconds(app) -> None:
-    """現在位置から 5 秒間のトリムの開始"""
+def trim_five_seconds(app, source: Path) -> float:
+    """5 秒進めた位置から 5 秒間のトリムの開始
+
+    指定した開始位置（秒）を返す。
+    """
     app.press("space")
     time.sleep(0.3)
+    app.press("right")
+    time.sleep(0.5)
     app.click_button("【")
+    start = app.position_ratio() * media.duration_of(source)
     app.press("right")
     time.sleep(0.5)
     app.click_button("】")
     app.click_button("✂")
+    return start
 
 
 @pytest.mark.parametrize("name", MAKERS)
 def test_trim_keeps_writable_streams_and_length(launch, media_dir, shoot, name):
     source = MAKERS[name](media_dir / (f"a.{name}" if "." not in name else name))
     app = launch(source)
-    trim_five_seconds(app)
+    start = trim_five_seconds(app, source)
     output = source.with_name(f"{source.stem}_mod{source.suffix}")
-    app.wait_loaded(output.name)
-    shoot(app, "trimmed")
+    wait_until(lambda: output.exists() or app.dialogs(), 20, "トリムの完了")
+    assert output.exists(), f"ダイアログが開いた：{app.dialogs()}"
     kept = [s for s in streams_of(source) if s[0] != UNWRITABLE_KINDS.get(name)]
     assert streams_of(output) == kept
     assert media.duration_of(output) == pytest.approx(SEEK_SECONDS, abs=1.1)
+    assert media.decoded_seconds(output) == pytest.approx(SEEK_SECONDS, abs=1.1)
+    if media.codecs_of(output, "video"):
+        assert start - 1.1 <= media.first_frame(output) / media.FRAME_RATE <= start + 0.1
+    app.wait_loaded(output.name)
+    shoot(app, "trimmed")
 
 
 def test_out_point_at_end_keeps_tail(launch, media_dir):

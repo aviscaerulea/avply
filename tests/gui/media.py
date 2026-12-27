@@ -7,6 +7,7 @@
 
 import json
 import subprocess
+import wave
 from pathlib import Path
 
 import comtypes.client
@@ -55,6 +56,25 @@ def duration_of(path: Path) -> float:
 def codecs_of(path: Path, kind: str) -> list[str]:
     """指定した種別（video、audio、subtitle）のコーデック名の一覧"""
     return [s["codec_name"] for s in probe(path)["streams"] if s["codec_type"] == kind]
+
+
+def decoded_seconds(path: Path) -> float:
+    """先頭の音声トラックを復号した長さ（秒）
+
+    ffmpeg は 1 サンプルも復号できないファイルでも正常終了するため、復号した結果の長さを測る。
+    """
+    decoded = path.with_name("decoded.wav")
+    ffmpeg("-i", path, "-map", "0:a:0", decoded)
+    with wave.open(str(decoded)) as audio:
+        return audio.getnframes() / audio.getframerate()
+
+
+def first_frame(path: Path) -> int:
+    """映像の先頭フレームに描かれたフレーム番号"""
+    image_path = path.with_name("first.png")
+    ffmpeg("-i", path, "-map", "0:v:0", "-frames:v", "1", "-update", "1", image_path)
+    with Image.open(image_path) as image:
+        return frame_number(image)
 
 
 def video_input(seconds: float, rate: str = str(FRAME_RATE)) -> list[str]:
