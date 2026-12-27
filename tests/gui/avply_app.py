@@ -8,6 +8,7 @@ import ctypes
 import os
 import re
 import subprocess
+import threading
 import time
 from collections.abc import Callable
 from ctypes import wintypes
@@ -78,6 +79,7 @@ EXTENDED_KEYS = {"left", "up", "right", "down"}
 MODIFIERS = {"shift": (0x10, 0xA0), "ctrl": (0x11, 0xA2), "alt": (0x12, 0xA4)}
 
 SLIDER_MAX = 10000
+RUN_LIMIT_SECONDS = 180
 
 
 class BitmapInfoHeader(ctypes.Structure):
@@ -155,6 +157,9 @@ class AvplyApp:
         }
         arguments = [str(exe)] + ([str(media)] if media else [])
         self.process = subprocess.Popen(arguments, cwd=work_dir, env=environment)
+        self._watchdog = threading.Timer(RUN_LIMIT_SECONDS, self._kill_overdue)
+        self._watchdog.daemon = True
+        self._watchdog.start()
         try:
             self.main_window = wait_until(self._find_main_window, 15, "メインウィンドウの表示").handle
         except BaseException:
@@ -373,9 +378,16 @@ class AvplyApp:
 
     def kill(self) -> None:
         """このテストが起動したプロセスの強制終了"""
+        self._watchdog.cancel()
         if self.process.poll() is None:
             self.process.kill()
             self.process.wait(10)
+
+    def _kill_overdue(self) -> None:
+        """制限時間を過ぎた avply.exe の強制終了"""
+        if self.process.poll() is None:
+            print(f"avply.exe が {RUN_LIMIT_SECONDS} 秒以内に終わらないため強制終了した")
+            self.process.kill()
 
 
 def invoke(element) -> None:
