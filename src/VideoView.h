@@ -142,6 +142,9 @@ private:
     // ユーザ操作の一時停止（pause）と末尾到達の自動停止の両方から呼ぶ
     void requestPauseOutput();
 
+    // 表示中の映像の消去
+    void clearVideoOutput();
+
     QQuickView*         m_quickView;
     QWidget*            m_videoContainer = nullptr;
     QMediaPlayer*       m_player;

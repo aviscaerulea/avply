@@ -27,6 +27,13 @@ Item {
     VideoOutput {
         id: videoOutput
         anchors.fill: parent
+        // Qt は映像の終端で無効フレームを送り、既定の設定ではそれを受けて画面を消す
+        endOfStreamPolicy: VideoOutput.KeepLastFrame
+    }
+
+    // 表示中の映像の消去（C++ 側の VideoView::clearVideoOutput が呼ぶ）
+    function clearVideo() {
+        videoOutput.clearOutput()
     }
 
     // 字幕オーバーレイ

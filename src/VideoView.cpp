@@ -321,6 +321,7 @@ void VideoView::setSource(const QString& filePath)
     // 一度 QUrl() で NoMedia へ落としてから新 URL を設定し直すことで、
     // 別ファイル投入時と同じ LoadingMedia → LoadedMedia の遷移を必ず発火させる
     m_player->setSource(QUrl());
+    clearVideoOutput();
     m_player->setSource(QUrl::fromLocalFile(filePath));
 }
 
@@ -336,6 +337,7 @@ void VideoView::clear(bool keepVisible)
         QMetaObject::invokeMethod(w, [w]() { w->forceReset(); }, Qt::BlockingQueuedConnection);
     }
     m_player->setSource(QUrl());
+    clearVideoOutput();
     // コンテナの hide は音声のみソースで黒矩形が残る対策。
     // 直後に映像を開き直す経路（keepVisible=true）では表示を維持してチラつきを抑える
     if (!keepVisible) m_videoContainer->hide();
@@ -444,6 +446,13 @@ void VideoView::requestPauseOutput()
     if (m_audioWorker) {
         AudioWorker* w = m_audioWorker;
         QMetaObject::invokeMethod(w, [w]() { w->pauseOutput(); }, Qt::QueuedConnection);
+    }
+}
+
+void VideoView::clearVideoOutput()
+{
+    if (QObject* root = m_quickView->rootObject()) {
+        QMetaObject::invokeMethod(root, "clearVideo");
     }
 }
 
