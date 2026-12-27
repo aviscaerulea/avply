@@ -297,7 +297,7 @@ qsizetype SpeechEnhancer::availableFrames() const
 }
 
 // 出力バッファの破棄
-// 呼び出し側は破棄の後を無音から始めるため、混合を打ち切り、起点も無音へ戻す。
+// overflow guard を除く呼び出し側は破棄の後を無音から始めるため、混合を打ち切り、起点も無音へ戻す。
 void SpeechEnhancer::discardOutput()
 {
     m_impl->outBuf.clear();
