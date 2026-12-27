@@ -1,0 +1,126 @@
+# vim: set ft=python ff=unix fenc=utf-8 ts=4 sw=4 sts=4 et :
+"""出力音声の回帰テスト（プチノイズ、音切れ、音声トラックの選択）
+
+小音量の正弦波を再生しながら操作し、avply だけの出力を録音して波形の乱れを調べる。
+"""
+
+import time
+
+import numpy as np
+import pytest
+
+import media
+from audio_loopback import (
+    SAMPLE_RATE, LoopbackRecorder, click_levels, dominant_frequency, longest_silence_ms,
+)
+from conftest import WORK_DIR
+
+CLICK_LIMIT = 0.1
+DROPOUT_LIMIT_MS = 1.0
+RECORDER_WARMUP = SAMPLE_RATE // 10
+HALF_SECOND = SAMPLE_RATE // 2
+
+PCM = ("-c:a", "pcm_s24le")
+
+
+def record(app, name: str, actions) -> np.ndarray:
+    """操作の前後を含む録音"""
+    with LoopbackRecorder(app.process.pid) as recorder:
+        time.sleep(1)
+        actions()
+        time.sleep(1)
+    samples = recorder.samples[RECORDER_WARMUP:]
+    np.save(WORK_DIR / f"{name}.npy", samples)
+    return samples
+
+
+def repeat(app, keys: list[tuple[str, ...]], interval: float = 0.7):
+    """一定間隔でキーを押す操作"""
+    def run():
+        for key, *modifiers in keys:
+            app.press(key, *modifiers)
+            time.sleep(interval)
+    return run
+
+
+def assert_no_click(samples: np.ndarray) -> None:
+    """波形の段差がないことの検査"""
+    levels = click_levels(samples, media.TONE_HZ, media.TONE_AMPLITUDE)
+    clicks = np.flatnonzero(levels > CLICK_LIMIT)
+    times = sorted({round(float(i) / SAMPLE_RATE, 2) for i in clicks})
+    print(f"段差の最大 {levels.max():.4f}")
+    assert not times, f"段差のある時刻（秒）：{times}、最大 {levels.max():.3f}"
+
+
+def assert_no_dropout(samples: np.ndarray) -> None:
+    """途中の音切れがないことの検査"""
+    gap = longest_silence_ms(samples)
+    print(f"最長の無音 {gap:.2f}ms")
+    assert gap < DROPOUT_LIMIT_MS, f"{gap:.1f}ms の音切れがある"
+
+
+def assert_full_volume(samples: np.ndarray) -> None:
+    """基準音が元の大きさで鳴っていることの検査"""
+    level = float(np.sqrt(np.mean(samples ** 2)) * np.sqrt(2))
+    assert level == pytest.approx(media.TONE_AMPLITUDE, rel=0.1), "基準音が元の大きさで鳴っていない"
+
+
+def test_steady_tone_is_clean(launch, media_dir):
+    app = launch(media.make_tone(media_dir / "a.wav", 40, *PCM))
+    samples = record(app, "steady", lambda: time.sleep(8))
+    assert_no_dropout(samples)
+    assert_no_click(samples)
+    assert_full_volume(samples)
+
+
+@pytest.mark.parametrize(
+    ("name", "keys"),
+    [
+        ("volume", [("down",), ("down",), ("down",), ("up",), ("g",), ("g",)]),
+        ("volume_to_zero", [("down",)] * 20 + [("g",)]),
+    ],
+)
+def test_volume_change_is_clean(launch, media_dir, name, keys):
+    app = launch(media.make_tone(media_dir / "a.wav", 60, *PCM))
+    samples = record(app, name, repeat(app, keys, 0.7 if name == "volume" else 0.05))
+    assert_no_click(samples)
+    assert_full_volume(samples[-HALF_SECOND:])
+
+
+@pytest.mark.parametrize(
+    ("name", "keys"),
+    [
+        ("pause", [("space",)] * 6),
+        ("seek", [("right",), ("right",), ("left",), ("right", "shift"), ("left", "shift")]),
+        ("clarity", [("c",)] * 6),
+        ("speed", [("up", "ctrl"), ("down", "ctrl")] * 3),
+    ],
+)
+def test_operation_has_no_click(launch, media_dir, name, keys):
+    app = launch(media.make_tone(media_dir / "a.wav", 60, *PCM))
+    samples = record(app, name, repeat(app, keys))
+    assert_no_click(samples)
+    assert_full_volume(samples[-HALF_SECOND:])
+
+
+def test_speed_round_trip_has_no_dropout(launch, media_dir):
+    app = launch(media.make_tone(media_dir / "a.wav", 90, *PCM))
+    faster, slower = [("up", "ctrl")] * 4, [("down", "ctrl")] * 4
+    keys = faster + slower + faster + slower + faster
+    samples = record(app, "round_trip", repeat(app, keys, 0.2))
+    assert_no_dropout(samples)
+    assert_full_volume(samples[-HALF_SECOND:])
+
+
+def test_stop_at_end_is_clean(launch, media_dir):
+    app = launch(media.make_tone(media_dir / "a.wav", 4, *PCM))
+    samples = record(app, "end", lambda: time.sleep(4))
+    assert_no_click(samples)
+    assert_full_volume(samples[:HALF_SECOND])
+
+
+def test_plays_default_audio_track(launch, media_dir):
+    app = launch(media.make_two_track_movie(media_dir / "a.mkv", 12))
+    assert "flac" in app.status().info
+    samples = record(app, "default_track", lambda: None)
+    assert dominant_frequency(samples) == pytest.approx(media.SECOND_TONE_HZ, abs=5)

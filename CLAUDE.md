@@ -81,6 +81,8 @@ ctest は逐次実行する（`-j` 未指定）。その理由は `build-and-tes
 
 ヘッドレス実行向けの `QT_QPA_PLATFORM=offscreen` は `tests/CMakeLists.txt` が各テストへ注入する。そのため上記の手順ではシェル側で設定しない。`build-and-test.ps1` も同じ値をシェルへ設定するが、これは注入と重なる保険だ。
 
+画面、操作、出力音声の回帰テストは `tests/gui/` にある。画面、操作、音に関わる変更の後と、リリースの前に、`.claude/rules/gui-test.md` を Read し、その手順で実行する。
+
 ### 対象
 
 `tests/` 配下のテストバイナリ群。ユニットテスト対象は単体で完結して検証できるクラスに限定し、外部プロセス・ネットワーク・音声デバイス・メディア再生の状態機械を含むクラス（例：`MainWindow` / `VideoView` / `AudioWorker` / `Encoder` / `SilenceTone` / `SingleInstance` / `SubtitleTranscriber` / `WhisperEngine` / `ModelDownloader`）は対象外とする。

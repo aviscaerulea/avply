@@ -1,0 +1,18 @@
+[project]
+name = "avply-gui-test"
+version = "1.0.0"
+description = "avply.exe を起動して画面と音を検査する回帰テスト"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "comtypes",
+    "numpy",
+    "pillow",
+    "pytest",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["."]
+addopts = "-ra --tb=short -p no:cacheprovider"

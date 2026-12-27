@@ -1,0 +1,190 @@
+# vim: set ft=python ff=unix fenc=utf-8 ts=4 sw=4 sts=4 et :
+"""テスト用メディアの合成と、画面に映ったフレーム番号の読み取り
+
+映像の最上段にフレーム番号の各ビットを白黒の帯で描き、
+撮影した画面からその帯を読んで、表示中のフレームを 1 コマ単位で特定する。
+"""
+
+import json
+import subprocess
+from pathlib import Path
+
+import comtypes.client
+from PIL import Image
+
+WIDTH = 640
+HEIGHT = 360
+ASPECT = WIDTH / HEIGHT
+FRAME_RATE = 30
+FRAME_BITS = 10
+BAND_HEIGHT = 40
+BIT_WIDTH = WIDTH // FRAME_BITS
+
+TONE_HZ = 440
+SECOND_TONE_HZ = 880
+TONE_AMPLITUDE = 0.02
+
+JAPANESE_LANGUAGE_ID = "411"
+SAPI_CREATE_FOR_WRITE = 3
+
+
+def ffmpeg(*arguments: str | Path) -> None:
+    """ffmpeg の実行
+
+    失敗したら標準エラー出力を添えて AssertionError を送出する。
+    """
+    command = ["ffmpeg", "-v", "error", "-nostdin", "-y", *map(str, arguments)]
+    result = subprocess.run(command, capture_output=True)
+    assert result.returncode == 0, result.stderr.decode("utf-8", "replace")
+
+
+def probe(path: Path) -> dict:
+    """ffprobe が返すコンテナとストリームの情報"""
+    output = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", str(path)],
+        capture_output=True, check=True,
+    ).stdout
+    return json.loads(output)
+
+
+def duration_of(path: Path) -> float:
+    """コンテナの尺（秒）"""
+    return float(probe(path)["format"]["duration"])
+
+
+def codecs_of(path: Path, kind: str) -> list[str]:
+    """指定した種別（video、audio、subtitle）のコーデック名の一覧"""
+    return [s["codec_name"] for s in probe(path)["streams"] if s["codec_type"] == kind]
+
+
+def video_input(seconds: float, rate: str = str(FRAME_RATE)) -> list[str]:
+    """フレーム番号の帯が入った映像の入力指定"""
+    band = f"drawbox=x=0:y=0:w={WIDTH}:h={BAND_HEIGHT}:c=black:t=fill"
+    bits = ",".join(
+        f"drawbox=x={bit * BIT_WIDTH}:y=0:w={BIT_WIDTH}:h={BAND_HEIGHT}:c=white:t=fill"
+        f":enable='mod(floor(n/{2 ** bit}),2)'"
+        for bit in range(FRAME_BITS)
+    )
+    source = f"testsrc2=s={WIDTH}x{HEIGHT}:r={rate}:d={seconds},{band},{bits},format=yuv420p"
+    return ["-f", "lavfi", "-i", source]
+
+
+def tone_input(seconds: float, frequency: int = TONE_HZ, layout: str = "stereo") -> list[str]:
+    """小音量の正弦波の入力指定"""
+    wave = f"{TONE_AMPLITUDE}*sin(2*PI*{frequency}*t)"
+    expression = f"{wave}|{wave}" if layout == "stereo" else wave
+    source = f"aevalsrc={expression}:c={layout}:s=48000:d={seconds}"
+    return ["-f", "lavfi", "-i", source]
+
+
+H264 = ["-c:v", "libx264", "-preset", "veryfast", "-g", str(FRAME_RATE), "-bf", "0"]
+
+
+def make_movie(path: Path, seconds: float, audio_seconds: float | None = None) -> Path:
+    """H.264 と AAC の動画の作成"""
+    ffmpeg(*video_input(seconds), *tone_input(audio_seconds or seconds), *H264, "-c:a", "aac", path)
+    return path
+
+
+def make_silent_movie(path: Path, seconds: float, rate: str) -> Path:
+    """音声トラックのない動画の作成"""
+    ffmpeg(*video_input(seconds, rate), *H264, path)
+    return path
+
+
+def make_two_track_movie(path: Path, seconds: float) -> Path:
+    """2 本目の音声だけに default フラグが付いた動画の作成"""
+    ffmpeg(
+        *video_input(seconds), *tone_input(seconds, TONE_HZ, "mono"),
+        *tone_input(seconds, SECOND_TONE_HZ),
+        "-map", "0:v", "-map", "1:a", "-map", "2:a", *H264, "-c:a:0", "aac", "-c:a:1", "flac",
+        "-disposition:a:0", "0", "-disposition:a:1", "default", path,
+    )
+    return path
+
+
+def make_subtitled_movie(path: Path, seconds: float, codec: str = "srt", container: str = "matroska") -> Path:
+    """全編にわたる 1 本の長い字幕が付いた動画の作成"""
+    script = path.with_suffix(".srt")
+    script.write_text(f"1\n00:00:00,000 --> 00:00:{int(seconds):02d},000\ntest\n", encoding="utf-8")
+    ffmpeg(
+        *video_input(seconds), *tone_input(seconds), "-i", script,
+        "-map", "0", "-map", "1", "-map", "2", *H264, "-c:a", "aac", "-c:s", codec, "-f", container, path,
+    )
+    return path
+
+
+def make_opus_with_video(path: Path, seconds: float) -> Path:
+    """中身が VP9 と Opus の WebM である .opus の作成"""
+    ffmpeg(
+        *video_input(seconds), *tone_input(seconds), "-c:v", "libvpx-vp9", "-deadline", "realtime",
+        "-cpu-used", "8", "-g", str(FRAME_RATE), "-c:a", "libopus", "-f", "webm", path,
+    )
+    return path
+
+
+def make_tone(path: Path, seconds: float, *encoder: str) -> Path:
+    """正弦波だけの音声ファイルの作成"""
+    ffmpeg(*tone_input(seconds), *encoder, path)
+    return path
+
+
+def make_two_track_opus(path: Path, seconds: float) -> Path:
+    """音声 2 本の .opus の作成"""
+    ffmpeg(
+        *tone_input(seconds), *tone_input(seconds, SECOND_TONE_HZ),
+        "-map", "0", "-map", "1", "-c:a", "libopus", path,
+    )
+    return path
+
+
+def has_japanese_voice() -> bool:
+    """日本語の音声合成を使えるか"""
+    return find_japanese_voice() is not None
+
+
+def find_japanese_voice():
+    """日本語の合成音声"""
+    voices = comtypes.client.CreateObject("SAPI.SpVoice").GetVoices(f"Language={JAPANESE_LANGUAGE_ID}")
+    return voices.Item(0) if voices.Count else None
+
+
+def speak(path: Path, text: str) -> Path:
+    """文章を読み上げた WAV の作成"""
+    stream = comtypes.client.CreateObject("SAPI.SpFileStream")
+    stream.Open(str(path), SAPI_CREATE_FOR_WRITE)
+    voice = comtypes.client.CreateObject("SAPI.SpVoice")
+    voice.Voice = find_japanese_voice()
+    voice.AudioOutputStream = stream
+    voice.Speak(text)
+    stream.Close()
+    return path
+
+
+def make_two_speech_movie(path: Path, seconds: float, first: str, default: str) -> Path:
+    """2 本の音声で別の文章を読み上げ、2 本目だけに default フラグが付いた動画の作成"""
+    first_wav = speak(path.with_name("first.wav"), first)
+    default_wav = speak(path.with_name("default.wav"), default)
+    ffmpeg(
+        *video_input(seconds), "-i", first_wav, "-i", default_wav,
+        "-map", "0:v", "-map", "1:a", "-map", "2:a", *H264, "-c:a", "aac", "-af", "volume=0.1,apad",
+        "-t", str(seconds), "-disposition:a:0", "0", "-disposition:a:1", "default", path,
+    )
+    return path
+
+
+def frame_number(video: Image.Image) -> int:
+    """映像の画像に描かれたフレーム番号"""
+    gray = video.convert("L")
+    width, height = gray.size
+    y = round(height * BAND_HEIGHT / HEIGHT / 2)
+    number = 0
+    for bit in range(FRAME_BITS):
+        x = round(width * (bit + 0.5) / FRAME_BITS)
+        number |= (gray.getpixel((x, y)) > 128) << bit
+    return number
+
+
+def is_black(video: Image.Image) -> bool:
+    """映像の画像がほぼ真っ黒か"""
+    return video.convert("L").getextrema()[1] < 40

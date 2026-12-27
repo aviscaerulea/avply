@@ -1,0 +1,424 @@
+# vim: set ft=python ff=unix fenc=utf-8 ts=4 sw=4 sts=4 et :
+"""avply.exe の外部操作
+
+起動、キー入力、マウス操作、画面の撮影、UI Automation による状態の読み取りを提供する。
+"""
+
+import ctypes
+import os
+import re
+import subprocess
+import time
+from collections.abc import Callable
+from ctypes import wintypes
+from dataclasses import dataclass
+from pathlib import Path
+
+import comtypes.client
+from PIL import Image
+
+comtypes.client.GetModule("UIAutomationCore.dll")
+from comtypes.gen import UIAutomationClient as uiac  # noqa: E402
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+gdi32 = ctypes.WinDLL("gdi32")
+kernel32 = ctypes.WinDLL("kernel32")
+
+PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
+user32.SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)
+
+user32.GetDC.restype = wintypes.HDC
+user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+user32.PrintWindow.argtypes = [wintypes.HWND, wintypes.HDC, wintypes.UINT]
+user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.SendMessageTimeoutW.argtypes = [
+    wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
+    wintypes.UINT, wintypes.UINT, ctypes.c_void_p,
+]
+user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
+user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.ScreenToClient.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+user32.IsWindowVisible.argtypes = [wintypes.HWND]
+user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
+gdi32.CreateCompatibleDC.restype = wintypes.HDC
+gdi32.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+gdi32.CreateCompatibleBitmap.restype = wintypes.HBITMAP
+gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+gdi32.SelectObject.restype = wintypes.HGDIOBJ
+gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+gdi32.DeleteDC.argtypes = [wintypes.HDC]
+gdi32.GetDIBits.argtypes = [
+    wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT,
+    ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT,
+]
+
+WM_NULL = 0x0000
+WM_CLOSE = 0x0010
+WM_KEYDOWN = 0x0100
+WM_KEYUP = 0x0101
+WM_SYSKEYDOWN = 0x0104
+WM_SYSKEYUP = 0x0105
+WM_MOUSEMOVE = 0x0200
+WM_LBUTTONDOWN = 0x0201
+WM_LBUTTONUP = 0x0202
+WM_RBUTTONDOWN = 0x0204
+WM_RBUTTONUP = 0x0205
+MK_LBUTTON = 0x0001
+MK_RBUTTON = 0x0002
+QT_CLICK_DELAY = 0.2
+PW_RENDERFULLCONTENT = 2
+
+VIRTUAL_KEYS = {
+    "space": 0x20, "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
+    "c": 0x43, "g": 0x47, "r": 0x52, "s": 0x53, "?": 0xBF, "[": 0xDB, "]": 0xDD, "esc": 0x1B,
+}
+EXTENDED_KEYS = {"left", "up", "right", "down"}
+MODIFIERS = {"shift": (0x10, 0xA0), "ctrl": (0x11, 0xA2), "alt": (0x12, 0xA4)}
+
+SLIDER_MAX = 10000
+
+
+class BitmapInfoHeader(ctypes.Structure):
+    """GetDIBits へ渡す BITMAPINFOHEADER"""
+
+    _fields_ = [
+        ("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG),
+        ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+        ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", wintypes.LONG),
+        ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD),
+        ("biClrImportant", wintypes.DWORD),
+    ]
+
+
+@dataclass(frozen=True)
+class Status:
+    """ステータスバーの表示内容"""
+
+    info: str
+    output: str
+    clock: str
+    speed: float
+    volume: int
+    clarity: str
+    subtitle: str
+
+
+@dataclass(frozen=True)
+class Window:
+    """avply が表示している最上位ウィンドウ"""
+
+    handle: int
+    title: str
+    width: int
+    height: int
+
+
+def running_avply_ids() -> list[int]:
+    """起動中の avply.exe のプロセス ID の一覧"""
+    listing = subprocess.run(
+        ["tasklist", "/FI", "IMAGENAME eq avply.exe", "/FO", "CSV", "/NH"],
+        capture_output=True, check=True,
+    ).stdout.decode("cp932", "replace")
+    return [int(pid) for pid in re.findall(r'"avply\.exe","(\d+)"', listing)]
+
+
+def wait_until(condition: Callable[[], object], timeout: float, description: str) -> object:
+    """条件が真になるまでの待機
+
+    真になった値を返す。timeout 秒を過ぎたら description を添えて AssertionError を送出する。
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = condition()
+        if value:
+            return value
+        time.sleep(0.05)
+    raise AssertionError(f"{timeout} 秒以内に成立しない：{description}")
+
+
+class AvplyApp:
+    """起動した avply.exe 1 つの操作窓口
+
+    exe を media 付きで起動し、メインウィンドウが現れるまで待つ。
+    """
+
+    def __init__(self, exe: Path, media: Path | None, work_dir: Path):
+        self.exe = exe
+        self.work_dir = work_dir
+        self._automation = comtypes.client.CreateObject(
+            uiac.CUIAutomation, interface=uiac.IUIAutomation
+        )
+        environment = os.environ | {
+            "TEMP": str(work_dir), "TMP": str(work_dir), "AVPLY_STARTUP_TRACE": "1",
+        }
+        arguments = [str(exe)] + ([str(media)] if media else [])
+        self.process = subprocess.Popen(arguments, cwd=work_dir, env=environment)
+        try:
+            self.main_window = wait_until(self._find_main_window, 15, "メインウィンドウの表示").handle
+        except BaseException:
+            self.kill()
+            raise
+
+    def windows(self) -> list[Window]:
+        """表示中の最上位ウィンドウの一覧"""
+        found: list[Window] = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def collect(handle, _):
+            owner = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(handle, ctypes.byref(owner))
+            if owner.value == self.process.pid and user32.IsWindowVisible(handle):
+                title = ctypes.create_unicode_buffer(256)
+                user32.GetWindowTextW(handle, title, 256)
+                left, top, right, bottom = window_rect(handle)
+                if right > left and bottom > top:
+                    found.append(Window(handle, title.value, right - left, bottom - top))
+            return True
+
+        user32.EnumWindows(collect, 0)
+        return found
+
+    def _find_main_window(self) -> Window | None:
+        """題名が avply で始まるウィンドウの検索"""
+        if self.process.poll() is not None:
+            raise AssertionError(f"avply.exe が起動直後に終了した（終了コード {self.process.returncode}）")
+        return next((w for w in self.windows() if w.title.startswith("avply")), None)
+
+    def title(self) -> str:
+        """メインウィンドウの題名"""
+        return next((w.title for w in self.windows() if w.handle == self.main_window), "")
+
+    def wait_loaded(self, name: str, timeout: float = 20) -> None:
+        """name のファイルを読み込んで再生が始まるまでの待機
+
+        待つ間にダイアログが開いたら、その題名を添えて AssertionError を送出する。
+        """
+        def loaded() -> bool:
+            assert not self.dialogs(), f"ダイアログが開いた：{self.dialogs()}"
+            return name in self.title() and self.position_ratio() > 0
+
+        wait_until(loaded, timeout, f"{name} の再生開始")
+
+    def elements(self, class_name: str, root: int | None = None) -> list:
+        """指定したクラス名を持つ部品の一覧（左から順）"""
+        condition = self._automation.CreatePropertyCondition(
+            uiac.UIA_ClassNamePropertyId, class_name
+        )
+        element = self._automation.ElementFromHandle(root or self.main_window)
+        matched = element.FindAll(uiac.TreeScope_Descendants, condition)
+        items = [matched.GetElement(i) for i in range(matched.Length)]
+        return sorted(items, key=lambda item: item.CurrentBoundingRectangle.left)
+
+    def status(self) -> Status:
+        """ステータスバーの読み取り"""
+        texts = [label.CurrentName.strip() for label in self.elements("QLabel")]
+        info, output, clock, speed, volume, clarity, subtitle = texts
+        return Status(
+            info=info,
+            output=output,
+            clock=clock,
+            speed=float(re.search(r"x([\d.]+)", speed).group(1)),
+            volume=int(re.search(r"(\d+)%", volume).group(1)),
+            clarity=clarity.removeprefix("Clarity:"),
+            subtitle=subtitle.removeprefix("Subtitle:"),
+        )
+
+    def position_ratio(self) -> float:
+        """全長に対する再生位置の割合（0.0〜1.0）"""
+        slider = self.elements("RangeSlider")[0]
+        pattern = slider.GetCurrentPattern(uiac.UIA_RangeValuePatternId)
+        value = pattern.QueryInterface(uiac.IUIAutomationRangeValuePattern).CurrentValue
+        return value / SLIDER_MAX
+
+    def is_playing(self) -> bool:
+        """0.4 秒の間に再生位置が動いたか"""
+        before = self.position_ratio()
+        time.sleep(0.4)
+        return self.position_ratio() != before
+
+    def press(self, key: str, *modifiers: str, hold: float = 0.05) -> None:
+        """キーを 1 回押して離す操作
+
+        hold は押した後と離した後に置く待ち時間（秒）。
+        """
+        thread = user32.GetWindowThreadProcessId(self.main_window, None)
+        virtual_key = VIRTUAL_KEYS[key]
+        scan = user32.MapVirtualKeyW(virtual_key, 0) << 16
+        flags = scan | (0x01000000 if key in EXTENDED_KEYS else 0)
+        with_alt = "alt" in modifiers
+        down, up = (WM_SYSKEYDOWN, WM_SYSKEYUP) if with_alt else (WM_KEYDOWN, WM_KEYUP)
+        flags |= 0x20000000 if with_alt else 0
+        codes = [code for name in modifiers for code in MODIFIERS[name]]
+
+        me = kernel32.GetCurrentThreadId()
+        user32.AttachThreadInput(me, thread, True)
+        set_key_state(codes, pressed=True)
+        user32.PostMessageW(self.main_window, down, virtual_key, flags | 1)
+        time.sleep(hold)
+        user32.PostMessageW(self.main_window, up, virtual_key, ctypes.c_int32(flags | 0xC0000001).value)
+        if codes:
+            self._wait_responsive()
+        time.sleep(hold)
+        set_key_state(codes, pressed=False)
+        user32.AttachThreadInput(me, thread, False)
+
+    def _wait_responsive(self) -> None:
+        """メインウィンドウがメッセージの処理を再開するまでの待機"""
+        done = user32.SendMessageTimeoutW(self.main_window, WM_NULL, 0, 0, 0, 5000, None)
+        assert done, "メインウィンドウが 5 秒間応答しない"
+
+    def click_button(self, index_or_name: int | str) -> None:
+        """メインウィンドウのボタンを押す操作
+
+        番号は左からの順で、0 が再生、1 が停止を指す。
+        Qt は押下を約 0.1 秒後に反映するため、反映されるまで待ってから戻る。
+        """
+        buttons = self.elements("QPushButton")
+        if isinstance(index_or_name, str):
+            button = next(b for b in buttons if b.CurrentName == index_or_name)
+        else:
+            button = buttons[index_or_name]
+        invoke(button)
+        time.sleep(QT_CLICK_DELAY)
+
+    def drag_slider(self, ratios: list[float]) -> None:
+        """シークバーを ratios の順にたどるドラッグ（0 が左端、1 が右端で、範囲の外も指せる）"""
+        rect = self.elements("RangeSlider")[0].CurrentBoundingRectangle
+        y = (rect.top + rect.bottom) // 2 - 4
+        points = [
+            self._client_point(int(rect.left + (rect.right - rect.left - 1) * ratio), y)
+            for ratio in ratios
+        ]
+        self._post_mouse(WM_MOUSEMOVE, 0, points[0])
+        self._post_mouse(WM_LBUTTONDOWN, MK_LBUTTON, points[0])
+        for point in points[1:]:
+            time.sleep(0.03)
+            self._post_mouse(WM_MOUSEMOVE, MK_LBUTTON, point)
+        self._post_mouse(WM_LBUTTONUP, 0, points[-1])
+
+    def choose_menu(self, name: str) -> None:
+        """右クリックメニューの項目の選択"""
+        rect = self.elements("QStatusBar")[0].CurrentBoundingRectangle
+        point = self._client_point(rect.left + 4, rect.top + 4)
+        self._post_mouse(WM_MOUSEMOVE, 0, point)
+        self._post_mouse(WM_RBUTTONDOWN, MK_RBUTTON, point)
+        self._post_mouse(WM_RBUTTONUP, 0, point)
+        popup = wait_until(
+            lambda: next((w for w in self.windows() if w.handle != self.main_window), None),
+            3, "右クリックメニューの表示",
+        )
+        condition = self._automation.CreatePropertyCondition(uiac.UIA_NamePropertyId, name)
+        item = self._automation.ElementFromHandle(popup.handle).FindFirst(
+            uiac.TreeScope_Descendants, condition
+        )
+        assert item, f"メニューに {name} がない"
+        invoke(item)
+        user32.PostMessageW(popup.handle, WM_CLOSE, 0, 0)
+        wait_until(lambda: popup.handle not in [w.handle for w in self.windows()], 3, "メニューの終了")
+
+    def _client_point(self, x: int, y: int) -> int:
+        """画面座標からメッセージ用のクライアント座標への変換"""
+        point = wintypes.POINT(x, y)
+        user32.ScreenToClient(self.main_window, ctypes.byref(point))
+        return (point.y & 0xFFFF) << 16 | (point.x & 0xFFFF)
+
+    def _post_mouse(self, message: int, buttons: int, position: int) -> None:
+        """マウスメッセージの送信"""
+        user32.PostMessageW(self.main_window, message, buttons, position)
+
+    def capture(self) -> Image.Image:
+        """メインウィンドウの画像"""
+        return capture_window(self.main_window)
+
+    def capture_video(self, aspect: float) -> Image.Image:
+        """映像の表示部分の画像
+
+        aspect は映像の幅を高さで割った値で、余白を除くために使う。
+        """
+        left, top, _, _ = window_rect(self.main_window)
+        area = self.elements("VideoView")[0].CurrentBoundingRectangle
+        width, height = area.right - area.left, area.bottom - area.top
+        shown_width = min(width, height * aspect)
+        shown_height = shown_width / aspect
+        x = area.left - left + (width - shown_width) / 2
+        y = area.top - top + (height - shown_height) / 2
+        box = tuple(round(v) for v in (x, y, x + shown_width, y + shown_height))
+        return self.capture().crop(box)
+
+    def dialogs(self) -> list[str]:
+        """メインウィンドウ以外に開いているウィンドウの題名"""
+        return [w.title for w in self.windows() if w.handle != self.main_window and w.title]
+
+    def close_dialogs(self) -> None:
+        """メインウィンドウ以外のウィンドウを閉じる操作"""
+        for window in self.windows():
+            if window.handle != self.main_window:
+                user32.PostMessageW(window.handle, WM_CLOSE, 0, 0)
+        wait_until(lambda: not self.dialogs(), 3, "ダイアログの終了")
+
+    def close(self) -> int:
+        """ウィンドウを閉じて終了を待つ操作
+
+        終了コードを返す。10 秒以内に終わらなければ強制終了して AssertionError を送出する。
+        """
+        if self.process.poll() is None:
+            user32.PostMessageW(self.main_window, WM_CLOSE, 0, 0)
+        try:
+            return self.process.wait(10)
+        except subprocess.TimeoutExpired:
+            self.kill()
+            raise AssertionError("閉じる操作から 10 秒以内に avply.exe が終了しない") from None
+
+    def kill(self) -> None:
+        """このテストが起動したプロセスの強制終了"""
+        if self.process.poll() is None:
+            self.process.kill()
+            self.process.wait(10)
+
+
+def invoke(element) -> None:
+    """部品の実行（ボタンやメニュー項目の押下）"""
+    pattern = element.GetCurrentPattern(uiac.UIA_InvokePatternId)
+    pattern.QueryInterface(uiac.IUIAutomationInvokePattern).Invoke()
+
+
+def set_key_state(codes: list[int], pressed: bool) -> None:
+    """接続中の入力キューで修飾キーの状態を変える操作"""
+    state = (ctypes.c_ubyte * 256)()
+    user32.GetKeyboardState(state)
+    for code in codes:
+        state[code] = 0x80 if pressed else 0
+    user32.SetKeyboardState(state)
+
+
+def window_rect(handle: int) -> tuple[int, int, int, int]:
+    """ウィンドウの画面座標"""
+    rect = wintypes.RECT()
+    user32.GetWindowRect(handle, ctypes.byref(rect))
+    return rect.left, rect.top, rect.right, rect.bottom
+
+
+def capture_window(handle: int) -> Image.Image:
+    """ほかのウィンドウに隠れていても撮れるウィンドウの撮影"""
+    left, top, right, bottom = window_rect(handle)
+    width, height = right - left, bottom - top
+    screen = user32.GetDC(None)
+    memory = gdi32.CreateCompatibleDC(screen)
+    bitmap = gdi32.CreateCompatibleBitmap(screen, width, height)
+    previous = gdi32.SelectObject(memory, bitmap)
+    pixels = ctypes.create_string_buffer(width * height * 4)
+    header = BitmapInfoHeader(
+        biSize=ctypes.sizeof(BitmapInfoHeader), biWidth=width, biHeight=-height,
+        biPlanes=1, biBitCount=32,
+    )
+    try:
+        assert user32.PrintWindow(handle, memory, PW_RENDERFULLCONTENT), "PrintWindow が失敗した"
+        gdi32.GetDIBits(memory, bitmap, 0, height, pixels, ctypes.byref(header), 0)
+    finally:
+        gdi32.SelectObject(memory, previous)
+        gdi32.DeleteObject(bitmap)
+        gdi32.DeleteDC(memory)
+        user32.ReleaseDC(None, screen)
+    return Image.frombuffer("RGBX", (width, height), pixels, "raw", "BGRX", 0, 1).convert("RGB")

@@ -1,0 +1,162 @@
+# vim: set ft=python ff=unix fenc=utf-8 ts=4 sw=4 sts=4 et :
+"""回帰テストの準備と後始末
+
+ビルド済みの avply を out/gui-test/app へ写し、テストごとに起動と終了を検査する。
+撮影した画面と結果の一覧は out/gui-test/ に残す。
+"""
+
+import re
+import shutil
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import pytest
+from PIL import Image, ImageDraw
+
+from avply_app import AvplyApp, running_avply_ids
+
+REPOSITORY = Path(__file__).resolve().parents[2]
+BUILD_DIR = REPOSITORY / "out" / "Release"
+RESULT_DIR = REPOSITORY / "out" / "gui-test"
+APP_DIR = RESULT_DIR / "app"
+MEDIA_DIR = RESULT_DIR / "media"
+SHOT_DIR = RESULT_DIR / "shots"
+WORK_DIR = RESULT_DIR / "work"
+SUBTITLE_MODEL = BUILD_DIR / "model" / "ggml-large-v3-turbo-q5_0.bin"
+
+EXPECTED_WARNING = "WhisperEngine: backends="
+
+SHEET_COLUMNS = 4
+SHEET_ROWS = 5
+THUMBNAIL = (400, 300)
+
+LOCAL_CONFIG = f"""\
+[audio]
+volume = 1.00
+silence_tone_enabled = false
+
+[subtitle]
+model = "{SUBTITLE_MODEL.as_posix()}"
+"""
+
+
+def exit_if_avply_is_running() -> None:
+    """起動中の avply があるときのテストの中止"""
+    if running := running_avply_ids():
+        pytest.exit(
+            f"avply.exe が起動中のため中止した（プロセス ID：{running}）。"
+            "多重起動の抑止が有効だと操作がそのウィンドウへ届くため、閉じてから実行する。",
+            returncode=2,
+        )
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """起動中の avply の検査と、検査対象の写しの作成"""
+    exit_if_avply_is_running()
+    if not (BUILD_DIR / "avply.exe").exists():
+        pytest.exit("out/Release/avply.exe がない。先に build.ps1 を実行する。", returncode=2)
+    if RESULT_DIR.exists():
+        shutil.rmtree(RESULT_DIR)
+    for directory in (MEDIA_DIR, SHOT_DIR, WORK_DIR):
+        directory.mkdir(parents=True)
+    shutil.copytree(
+        BUILD_DIR, APP_DIR,
+        ignore=shutil.ignore_patterns("model", "vc_redist*", "*.local.toml", "*.log", "*.lib", "*.exp"),
+    )
+    (APP_DIR / "avply.local.toml").write_text(LOCAL_CONFIG, encoding="utf-8")
+
+
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    """撮影した画面の一覧画像の作成"""
+    shots = sorted(SHOT_DIR.glob("*.png")) if SHOT_DIR.exists() else []
+    per_sheet = SHEET_COLUMNS * SHEET_ROWS
+    for number, start in enumerate(range(0, len(shots), per_sheet), 1):
+        make_sheet(shots[start:start + per_sheet]).save(RESULT_DIR / f"sheet{number}.png")
+
+
+def make_sheet(shots: list[Path]) -> Image.Image:
+    """縮小した画面を並べた 1 枚の画像"""
+    cell_width, cell_height = THUMBNAIL[0] + 8, THUMBNAIL[1] + 24
+    rows = -(-len(shots) // SHEET_COLUMNS)
+    sheet = Image.new("RGB", (cell_width * SHEET_COLUMNS, cell_height * rows), "white")
+    draw = ImageDraw.Draw(sheet)
+    for index, path in enumerate(shots):
+        x, y = index % SHEET_COLUMNS * cell_width, index // SHEET_COLUMNS * cell_height
+        with Image.open(path) as shot:
+            shot.thumbnail(THUMBNAIL)
+            sheet.paste(shot, (x + 4, y + 18))
+        draw.text((x + 4, y + 3), path.stem, fill="black")
+    return sheet
+
+
+@pytest.fixture
+def media_dir(request: pytest.FixtureRequest) -> Path:
+    """テストごとに分けたメディアの置き場所"""
+    directory = MEDIA_DIR / test_slug(request)
+    directory.mkdir(parents=True)
+    return directory
+
+
+@pytest.fixture
+def shoot(request: pytest.FixtureRequest) -> Callable[[AvplyApp, str], None]:
+    """画面を撮って out/gui-test/shots へ残す関数"""
+    count = 0
+
+    def save(app: AvplyApp, label: str) -> None:
+        nonlocal count
+        count += 1
+        app.capture().save(SHOT_DIR / f"{test_slug(request)}-{count}_{label}.png")
+
+    return save
+
+
+@pytest.fixture
+def launch(request: pytest.FixtureRequest, shoot) -> Iterator[Callable[[Path], AvplyApp]]:
+    """avply を起動して再生開始まで待つ関数
+
+    テストの後に閉じ、終了コード、警告ログ、クラッシュダンプ、残ったダイアログを検査する。
+    """
+    apps: list[AvplyApp] = []
+    work_dir = WORK_DIR / test_slug(request)
+    work_dir.mkdir(parents=True)
+    warning_log = APP_DIR / "avply.log"
+    warning_log.unlink(missing_ok=True)
+
+    def start(media: Path) -> AvplyApp:
+        exit_if_avply_is_running()
+        app = AvplyApp(APP_DIR / "avply.exe", media, work_dir)
+        apps.append(app)
+        app.wait_loaded(media.name)
+        return app
+
+    yield start
+
+    try:
+        for app in apps:
+            crashed = app.process.poll()
+            assert crashed is None, f"テスト中に avply.exe が終了した（終了コード {crashed}）"
+            shoot(app, "last")
+            dialogs = app.dialogs()
+            assert not dialogs, f"閉じていないダイアログがある：{dialogs}"
+            exit_code = app.close()
+            assert exit_code == 0, f"終了コードが 0 でない：{exit_code}"
+        assert not (work_dir / "avply_crash.dmp").exists(), "クラッシュダンプができた"
+        warnings = unexpected_warnings(warning_log)
+        assert not warnings, "avply.log に警告が残った：\n" + "\n".join(warnings)
+    finally:
+        for app in apps:
+            app.kill()
+
+
+def unexpected_warnings(log: Path) -> list[str]:
+    """正常時にも出る行を除いた警告"""
+    lines = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+    return [line for line in lines if line.strip() and EXPECTED_WARNING not in line]
+
+
+def test_slug(request: pytest.FixtureRequest) -> str:
+    """ファイル名に使えるテスト名"""
+    return re.sub(r"\W+", "_", request.node.name.removeprefix("test_")).strip("_")
+
+
+test_slug.__test__ = False
