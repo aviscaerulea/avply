@@ -80,7 +80,7 @@ static constexpr int kInitialWindowH = 375;
 static constexpr int kOpacityRestoreTimeoutMs = 1000;
 
 // 音声波形 PNG の生成サイズ
-// シークバー幅は最大でも数百 px だが、QPainter 側のスケール描画品質を保つため幅 2048px の余裕を持たせる。
+// シークバーはウィンドウ幅に追従する。物理幅が 2048px を超えるとき（例：幅 2560px の画面での最大化）は拡大描画になる。
 // 高さ 48px はトラック高 28px への縮小描画でも詳細が潰れない解像度
 static constexpr int kWaveformW = 2048;
 static constexpr int kWaveformH = 48;
@@ -1622,9 +1622,10 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
     // default で素通しし、case を持つキーの修飾子付き入力（Ctrl+C・Ctrl+G 等）は各 case 先頭の
     // 修飾子ガードで素通しする。switch は修飾子を含まない key() で分岐するため、
     // Ctrl+C も case Qt::Key_C へ入り default へは到達しないためだ。
-    // 例外はアプリが割当を持つ修飾子付き入力だ。Alt+←→（フォルダ内の前後ファイル切替）、
-    // Ctrl+←→（1 フレームステップ）、Ctrl+↑↓（再生速度）は修飾子付きでも消費する。
-    // これらは MPC-HC の既定キーに揃えた割当だ。
+    // 例外はアプリが割当を持つ修飾子付き入力だ。Shift+←→（大きくシーク）、
+    // Alt+←→（フォルダ内の前後ファイル切替）、Ctrl+←→（1 フレームステップ）、
+    // Ctrl+↑↓（再生速度）は修飾子付きでも消費する。
+    // Alt と Ctrl の割当は MPC-HC の既定キーに揃えたものだ。
     // ただし実行中は各 case の running ガードが修飾子ガードより先に走るため、
     // case を持つキーは修飾子付きでも消費する（実行中のメディア操作キー無効化を優先する仕様）。
     // eventFilter で扱うメディア操作キーは、下の switch の case 列挙が唯一の定義であり、
@@ -2093,8 +2094,7 @@ QString MainWindow::waveformCachePath(const QString& inputPath) const
         + "@" + QString::number(fi.lastModified().toMSecsSinceEpoch())
         + "|cbrt|sync|thin|track";
     const QString tmpDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
-    // QCryptographicHash で決定論的なハッシュ値を得る
-    // qHash はプロセスごとにシードがランダム化されるため、再起動で衝突せずキャッシュが機能しなくなる
+    // 再起動後も同じファイル名でキャッシュに当たるよう、シードで値が変わり得る qHash ではなく QCryptographicHash を使う
     const QByteArray digest = QCryptographicHash::hash(
         key.toUtf8(), QCryptographicHash::Md5).toHex();
     return tmpDir + "/avply_wave_" + QString::fromLatin1(digest) + ".png";

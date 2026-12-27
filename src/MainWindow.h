@@ -212,7 +212,7 @@ private:
     void onTogglePriority(bool checked);
 
     // 音声強調の ON/OFF をトグルする
-    // C キー押下から呼ばれる。AudioWorker への反映とラベル更新をまとめて行う。
+    // C キー押下とメニュー項目から呼ぶ。AudioWorker への反映とラベル更新をまとめて行う。
     // 永続化はしない（起動時は常に OFF。インスタンス生存中はファイル切替をまたいで保持）
     void toggleSpeechEnhance();
 
@@ -455,8 +455,6 @@ private:
     ThumbnailExtractor* m_thumbExtractor = nullptr;
 
     // 最新の量子化済みホバー秒数（-1 = 未設定。シークバー外・ファイル未読込の初期状態）
-    // -1 との比較により初回ホバーは必ず ffmpeg を起動する。
-    // クロージャ内で「現在のホバー対象が同じ秒か」をチェックして古い結果の表示を防ぐ
     int    m_hoverPendingSec = -1;
     int    m_hoverLastX      = 0;
 
