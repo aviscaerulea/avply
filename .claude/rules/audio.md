@@ -11,7 +11,7 @@ paths:
 ## 音量設定
 
 `avply.toml` の `[audio].volume` で再生音量の初期値を指定する（既定値・範囲は `avply.toml` のコメントが正だ）。
-再生中に音量を増減する操作の入口は `MainWindow::changeVolume` で、`G` キーのリセットだけはこれを通らない（`CLAUDE.md` の「再生条件の一括リセット（G キー）」節を参照）。操作は README の「キー・マウス操作」節が正だ。
+再生中に音量を増減する操作の入口は `MainWindow::changeVolume` で、`G` キーのリセットだけはこれを通らない（`CLAUDE.md` の「再生条件の一括リセット（G キー）」節を参照）。操作は `spec.md` の `SPD-4` が正だ。
 
 `VideoView::setVolume` が `qBound(0.0, volume, 1.0)` で音量を 0.0〜1.0 へクランプしてから `AudioWorker` へ渡し、1.0 超の増幅は持たない。
 過去に gain > 1.0 のブースト機能を実装したが、gain × playbackRate 高負荷時に resampler overshoot 起因のノイズを解消できず撤去した。
@@ -25,7 +25,7 @@ paths:
 再生時の WebRTC Audio Processing（APM）による会議音声のレベル均し機能。ノイズ抑制（NS）+ 自動ゲイン制御（AGC2）+ ハイパスフィルタ（HPF）を一括適用する。話者間の音量バラつきを自動で均し、マイク直結で小さく録れた発言を AGC2 の adaptive ゲインで持ち上げる。NS + HPF がこもり除去・低域カブリ抑制を兼ねる。
 
 - 状態は ON/OFF の 2 値
-- `C` キーの操作と起動時 OFF・非永続は README の「音声強調」節が正だ
+- `C` キーの操作と起動時 OFF・非永続は `spec.md` の「音声強調」節が正だ
 - 状態表示：ステータスバーに `Clarity:ON/OFF` を常時表示する
 - インスタンス生存中はファイル切替をまたいで状態を保つ（再生速度と同じ扱い）
 - 旧 3 段階（レジストリ `speechEnhanceLevel`、0〜2）を ON/OFF へ簡素化した経緯  
