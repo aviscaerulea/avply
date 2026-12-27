@@ -293,7 +293,8 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
     // 後段 APM の AGC ゲインがそれを可聴なプチノイズへ増幅するため、等速では経路ごと外す。
     // バイパスの ON/OFF が切り替わる瞬間に SoundTouch 内の旧 tempo 残量を破棄する。
     // bypass へ入る場合は以後 putSamples しないため残量が宙に浮き、bypass から出る場合も
-    // 残量は旧経路のもので不要。等速へ戻すときに捨てた分は、joinRecentInput が直近の入力から補う
+    // 残量は旧経路のもので不要。等速へ戻すときは、未再生の音声が kPrerollMs に足りない分だけを、
+    // joinRecentInput が直近の入力から補う
     const bool bypass = std::abs(pendingRate - 1.0) < 1e-6;
     const bool returnsToBypass = bypass && !m_bypassActive && !m_recentInput.isEmpty();
     if (bypass != m_bypassActive) {
