@@ -38,6 +38,9 @@ user32.SendMessageTimeoutW.argtypes = [
 ]
 user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
 user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.SetWindowPos.argtypes = [
+    wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT,
+]
 user32.ScreenToClient.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
 user32.IsWindowVisible.argtypes = [wintypes.HWND]
 user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
@@ -70,6 +73,9 @@ MK_LBUTTON = 0x0001
 MK_RBUTTON = 0x0002
 QT_CLICK_DELAY = 0.2
 PW_RENDERFULLCONTENT = 2
+SWP_NOMOVE = 0x0002
+SWP_NOZORDER = 0x0004
+SWP_NOACTIVATE = 0x0010
 
 VIRTUAL_KEYS = {
     "space": 0x20, "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
@@ -229,6 +235,20 @@ class AvplyApp:
             clarity=clarity.removeprefix("Clarity:"),
             subtitle=subtitle.removeprefix("Subtitle:"),
         )
+
+    def clock_width(self) -> int:
+        """ステータスバーの再生位置の欄の幅"""
+        rect = self.elements("QLabel")[2].CurrentBoundingRectangle
+        return rect.right - rect.left
+
+    def double_width(self) -> None:
+        """メインウィンドウの幅を 2 倍に広げる操作"""
+        left, top, right, bottom = window_rect(self.main_window)
+        user32.SetWindowPos(
+            self.main_window, None, 0, 0, (right - left) * 2, bottom - top,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+        time.sleep(0.5)
 
     def position_ratio(self) -> float:
         """全長に対する再生位置の割合（0.0〜1.0）"""

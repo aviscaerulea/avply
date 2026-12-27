@@ -331,6 +331,8 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
     // --- 動画情報ラベル（ステータスバー左端、解像度・動画形式・音声形式） ---
     m_videoInfoLabel = new QLabel;
     m_videoInfoLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    // Qt は幅が足りないと情報欄と一緒に再生位置も縮めるため、情報欄だけを先に縮める
+    m_videoInfoLabel->setMinimumWidth(1);
 
     // --- 出力ファイルラベル（ステータスバー、動画情報の右） ---
     m_outputLabel = new QLabel;

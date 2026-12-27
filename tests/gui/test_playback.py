@@ -216,6 +216,15 @@ def test_audio_only_uses_compact_window(launch, media_dir, shoot):
     assert "flac" in app.status().info and "x" not in app.status().info
 
 
+def test_audio_only_shows_whole_clock(launch, media_dir, shoot):
+    app = launch(media.make_tone(media_dir / "a.flac", 12))
+    pause(app)
+    shoot(app, "narrow")
+    narrow = app.clock_width()
+    app.double_width()
+    assert narrow >= app.clock_width() - 1, "再生位置の表示が切れている"
+
+
 def test_shortcut_help_opens_while_playing(launch, media_dir):
     app = launch(media.make_movie(media_dir / "a.mp4", 12))
     app.press("?", "shift")
