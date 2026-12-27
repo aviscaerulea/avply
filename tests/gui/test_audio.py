@@ -214,7 +214,6 @@ def test_clarity_levels_speakers(launch, configure, media_dir):
     assert loud[1] / quiet[1] < loud[0] / quiet[0] / 2
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="トーンの生成部品から Qt が 1 度も読み取らない")
 def test_silence_tone_keeps_playing(launch, configure):
     """AUD-5"""
     configure({"audio": {"silence_tone_enabled": True}})

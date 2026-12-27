@@ -26,6 +26,8 @@ constexpr int kSinkBytesPerSample = 2;
 // アンダーフロー対策に余裕を持たせる。実際の値は backend 依存
 constexpr int kSinkBufferMs = 100;
 
+constexpr qint64 kReadableBytes = 1 << 20;
+
 // 連続トーン生成 QIODevice
 // QAudioSink::start(QIODevice*) のプル方式で要求バイト数だけサンプルを生成する。
 // 内部位相 m_phase を保持することでフレーム境界での不連続を回避する
@@ -37,6 +39,10 @@ public:
         , m_amp(amp)
     {
     }
+
+    // 読み取れるバイト数（トーンは尽きないため常に一定）
+    // QAudioSink のプル方式は、0 を返す device からはエラーも出さずに読み取りをやめる（Qt v6.10.3 で実測）
+    qint64 bytesAvailable() const override { return kReadableBytes; }
 
 protected:
     qint64 readData(char* data, qint64 maxlen) override
