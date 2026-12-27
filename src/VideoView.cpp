@@ -175,9 +175,10 @@ VideoView::VideoView(QWidget* parent)
 
     connect(m_player, &QMediaPlayer::playbackStateChanged,
             this, [this](QMediaPlayer::PlaybackState state) {
-        // PausedState 以外への遷移時に末尾自動 pause フラグを解除する
-        // Playing / Stopped どちらでも解除する（末尾 pause 状態の維持は Paused のみ）
-        if (state != QMediaPlayer::PausedState) m_pausingAtEnd = false;
+        // 再生の開始時に末尾自動 pause フラグを解除する。
+        // Qt は終端で StoppedState、EndOfMedia の順に通知するため、Stopped で解除すると
+        // EndOfMedia ハンドラの再入防止が効かない
+        if (state == QMediaPlayer::PlayingState) m_pausingAtEnd = false;
         emit playbackStateChanged(state == QMediaPlayer::PlayingState);
     });
 
@@ -232,8 +233,9 @@ VideoView::VideoView(QWidget* parent)
         // pause 直後に position を duration へ固定し、シークバー表示を末尾に張り付ける。
         // backend によっては EndOfMedia 発火時点の内部 position が dur 手前で止まっており、
         // そのまま pause すると最後の数百 ms 分シークバーが届かない。
+        // 固定した位置が最終フレームの終わりを過ぎると、Qt は一時停止中でも再び終端に達する。
         // 内部 m_player->setPosition は VideoView::setPosition を経由せず m_pausingAtEnd を
-        // 維持するため、再 EndOfMedia 発火でも本ブランチは再入しない
+        // 維持するため、再 EndOfMedia 発火でも本ブランチは再入せず、StoppedState のまま止まる
         if (s == QMediaPlayer::EndOfMedia && !m_pausingAtEnd) {
             m_pausingAtEnd = true;
             m_player->pause();
@@ -364,6 +366,11 @@ void VideoView::setPosition(qint64 ms)
     if (m_audioWorker) {
         AudioWorker* w = m_audioWorker;
         QMetaObject::invokeMethod(w, [w, ms]() { w->reset(ms); }, Qt::QueuedConnection);
+    }
+    // 終端で StoppedState のままシークしても映像フレームが届かないため、一時停止へ移してからシークする
+    if (m_player->playbackState() == QMediaPlayer::StoppedState
+        && m_player->mediaStatus() == QMediaPlayer::EndOfMedia) {
+        m_player->pause();
     }
     m_player->setPosition(ms);
 }

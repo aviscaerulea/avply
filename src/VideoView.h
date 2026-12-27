@@ -159,7 +159,7 @@ private:
 
     // 末尾到達で自動 pause したままかを示すフラグ
     // EndOfMedia ハンドラが立て、同ハンドラの再入防止、play() の先頭再生の判定、isPausedAtEnd() に使う。
-    // Paused 以外への状態遷移、ソース切替、クリア、setPosition によるシークで解除する
+    // Playing への状態遷移、ソース切替、クリア、setPosition によるシークで解除する
     bool m_pausingAtEnd = false;
 
     // デフォルト出力デバイス切替の検知用
