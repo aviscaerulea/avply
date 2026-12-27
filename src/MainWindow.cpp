@@ -214,7 +214,7 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
             this, &MainWindow::handleWheelInput);
 
     // シークバードラッグ中は再生を一時停止し、離したら元の再生状態へ復帰する
-    // ドラッグ開始前から一時停止していた場合は復帰時も一時停止を維持する
+    // ドラッグ開始前から一時停止していた場合と、末尾で自動停止した場合は、離しても停止を維持する
     connect(m_seekSlider, &RangeSlider::dragStarted, this, [this]() {
         m_wasPlayingBeforeDrag = m_videoView->isPlaying();
         if (m_wasPlayingBeforeDrag) m_videoView->pause();
@@ -222,7 +222,7 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
     connect(m_seekSlider, &RangeSlider::dragEnded, this, [this]() {
         if (m_wasPlayingBeforeDrag) {
             issuePendingSeekNow();
-            m_videoView->play();
+            if (!m_videoView->isPausedAtEnd()) m_videoView->play();
         }
     });
 
