@@ -779,6 +779,12 @@ void MainWindow::issuePendingSeekNow()
 
 void MainWindow::togglePlayback()
 {
+    if (m_videoView->isPlaying()) {
+        // 保留中のシークが末尾へのものでも issueSeek が停止中のシークとして記録できるよう、先に止める
+        m_videoView->togglePlay();
+        issuePendingSeekNow();
+        return;
+    }
     issuePendingSeekNow();
     if (m_soughtToEnd) issueSeek(0);
     m_videoView->togglePlay();
