@@ -1945,9 +1945,7 @@ void MainWindow::startSubtitleTranscription()
     p.prompt     = m_subtitlePrompt;
     p.cacheDir   = m_subtitleCacheDir;
     // 音声が複数あると、ffmpeg の既定の選択は Qt が再生する音声と一致しないことがある
-    const auto audioCount = std::count_if(m_info.streams.cbegin(), m_info.streams.cend(),
-        [](const StreamInfo& s) { return s.kind == StreamInfo::Kind::Audio; });
-    if (audioCount > 1) p.audioStreamIndex = m_info.playbackAudioIndex;
+    if (m_info.audioStreamCount > 1) p.audioStreamIndex = m_info.playbackAudioIndex;
     // 音声抽出中は 0% を出す
     m_subtitlePercent = 0;
     m_subtitleFailed  = false;

@@ -127,6 +127,7 @@ VideoInfo parseProbeJson(const QByteArray& jsonBytes, FfmpegResult& result)
         const bool isCover = s["disposition"].toObject()["attached_pic"].toInt() != 0;
         if (const auto stream = parseStream(s, isCover)) info.streams.append(*stream);
         if (type == "audio") {
+            ++info.audioStreamCount;
             const bool isDefault = s["disposition"].toObject()["default"].toInt() != 0;
             if (info.playbackAudioIndex < 0 || (isDefault && !gotDefaultAudio)) {
                 info.playbackAudioIndex = s["index"].toInt();

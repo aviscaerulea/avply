@@ -37,6 +37,7 @@ struct VideoInfo {
     // Qt が再生する音声のストリーム番号（ffmpeg の 0:<番号>）。音声がなければ -1。
     // Qt は default フラグ付きの最初の音声を選び、なければ先頭の音声を選ぶ
     int playbackAudioIndex = -1;
+    int audioStreamCount = 0;  // 音声ストリームの本数（ffmpeg が形式を識別できないものも含む）
     QList<StreamInfo> streams; // 映像、カバー画像、音声、字幕のストリーム（ffmpeg が形式を識別できたものだけ）
     bool valid = false;
 
