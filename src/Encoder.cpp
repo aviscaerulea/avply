@@ -42,7 +42,8 @@ QStringList mapArgs(const EncodeParams& params, const QString& outExt)
     const bool copy = params.mode == EncodeMode::StreamCopy;
     const bool isIsobmff = outExt == "mp4" || outExt == "mov";
     const bool isMatroska = outExt == "mkv" || outExt == "webm";
-    const bool isMultiTrack = isIsobmff || isMatroska || outExt == "avi" || outExt == "ogg";
+    const bool isMultiTrack = isIsobmff || isMatroska
+        || outExt == "avi" || outExt == "ogg" || outExt == "opus";
     if (copy && !isMultiTrack) return {};
 
     QStringList args;
