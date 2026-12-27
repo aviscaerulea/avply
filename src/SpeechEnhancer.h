@@ -37,6 +37,10 @@ public:
     // 取り出し可能フレーム数
     qsizetype availableFrames() const;
 
+    // 処理待ちの入力の有無
+    // 投入済みのサンプルのうち、10ms に満たず APM へ渡していない端数があれば true を返す。
+    bool hasPendingInput() const;
+
     // 出力バッファの破棄
     // 取り出し待ちのサンプルだけを捨てる。APM の状態と、10ms に満たない蓄積は残す。
     void discardOutput();

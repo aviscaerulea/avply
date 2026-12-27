@@ -245,6 +245,13 @@ def longest_silence_ms(samples: np.ndarray) -> float:
     return float((np.diff(sounding).max() - 1) / SAMPLE_RATE * 1000)
 
 
+def onset_offsets(samples: np.ndarray, amplitude: float) -> list[float]:
+    """0.1 秒を超える無音が明けるたびの、最初の 20ms の平均値の大きさ（振幅との比）"""
+    sounding = np.flatnonzero(np.abs(samples) > 1e-7)
+    starts = sounding[1:][np.diff(sounding) > SAMPLE_RATE // 10]
+    return [abs(float(samples[s:s + SAMPLE_RATE // 50].mean())) / amplitude for s in starts]
+
+
 def dominant_frequency(samples: np.ndarray) -> float:
     """最も強い周波数（Hz）"""
     spectrum = np.abs(np.fft.rfft(samples * np.hanning(samples.size)))

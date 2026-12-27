@@ -326,6 +326,8 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
     if (m_prerollPending) {
         writePrerollSilence();
         m_prerollPending = false;
+        // APM は 10ms 単位でしか受け取らないため、端数が残っていれば次の入力はその続きになる
+        if (!m_enhancer->hasPendingInput()) std::fill(m_lastPushed.begin(), m_lastPushed.end(), 0.0f);
         // 無音から始まるため、停止中に変わった音量は補間せず最初から適用する
         m_appliedVolume = static_cast<float>(m_volume);
         m_trimFramesLeft = m_trimPending ? excessInputFrames() : 0;

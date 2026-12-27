@@ -11,12 +11,13 @@ import pytest
 
 import media
 from audio_loopback import (
-    SAMPLE_RATE, LoopbackRecorder, click_levels, dominant_frequency, longest_silence_ms,
+    SAMPLE_RATE, LoopbackRecorder, click_levels, dominant_frequency, longest_silence_ms, onset_offsets,
 )
 from conftest import WORK_DIR
 
 CLICK_LIMIT = 0.1
 DROPOUT_LIMIT_MS = 1.0
+ONSET_OFFSET_LIMIT = 0.05
 RECORDER_WARMUP = SAMPLE_RATE // 10
 HALF_SECOND = SAMPLE_RATE // 2
 
@@ -109,6 +110,19 @@ def test_speed_round_trip_has_no_dropout(launch, media_dir):
     keys = faster + slower + faster + slower + faster
     samples = record(app, "round_trip", repeat(app, keys, 0.2))
     assert_no_dropout(samples)
+    assert_full_volume(samples[-HALF_SECOND:])
+
+
+def test_resume_after_returning_to_normal_speed_is_clean(launch, media_dir):
+    app = launch(media.make_tone(media_dir / "a.wav", 60, *PCM))
+    cycles = 4
+    keys = [("up", "ctrl"), ("space",), ("g",), ("space",)] * cycles
+    samples = record(app, "resume_normal_speed", repeat(app, keys, 0.5))
+    offsets = onset_offsets(samples, media.TONE_AMPLITUDE)
+    print(f"再開直後の平均値のずれ {offsets}")
+    assert len(offsets) == cycles, "一時停止と再開の回数が合わない"
+    assert max(offsets) < ONSET_OFFSET_LIMIT, "再開直後に余分な低い音がある"
+    assert_no_click(samples)
     assert_full_volume(samples[-HALF_SECOND:])
 
 

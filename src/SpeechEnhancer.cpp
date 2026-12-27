@@ -296,6 +296,11 @@ qsizetype SpeechEnhancer::availableFrames() const
     return remain / m_impl->channels;
 }
 
+bool SpeechEnhancer::hasPendingInput() const
+{
+    return !m_impl->inMono.empty();
+}
+
 // 出力バッファの破棄
 // overflow guard を除く呼び出し側は破棄の後を無音から始めるため、混合を打ち切り、起点も無音へ戻す。
 void SpeechEnhancer::discardOutput()
