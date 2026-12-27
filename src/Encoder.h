@@ -48,7 +48,7 @@ signals:
     // 進捗変化（0〜100）
     void progressChanged(int pct);
 
-    // 変換完了。ok=false の場合は err にエラー内容が入る
+    // 変換完了。ok=false の場合は err にエラー内容が入る（ユーザによる中止では空文字）
     void finished(bool ok, const QString& outputPath, const QString& err);
 
     // 同名上書きの退避リネーム直前通知
