@@ -798,8 +798,9 @@ qint64 MainWindow::seekBasePosition() const
 double MainWindow::rangePointSec() const
 {
     if (m_info.duration <= 0.0) return 0.0;
-    // 末尾停止時の位置は QMediaPlayer の尺で決まり、ffprobe の尺より短いことがあるため、全長として扱う
-    if (m_pendingSeekMs < 0 && m_videoView->isPausedAtEnd()) return m_info.duration;
+    // 末尾で自動停止したときと、停止中に末尾へシークしたときの位置は QMediaPlayer の尺で決まり、
+    // ffprobe の尺より短いことがあるため、全長として扱う
+    if (m_pendingSeekMs < 0 && (m_videoView->isPausedAtEnd() || m_soughtToEnd)) return m_info.duration;
     return std::min(seekBasePosition() / 1000.0, m_info.duration);
 }
 
