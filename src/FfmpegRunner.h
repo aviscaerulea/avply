@@ -17,7 +17,7 @@ struct StreamInfo {
 };
 
 // メディアファイル（動画・音声）の基本情報
-// 取得できない数値フィールドは 0、文字列フィールドは空文字となる
+// 取得できない数値フィールドは 0（playbackAudioIndex は -1）、文字列フィールドは空文字となる
 struct VideoInfo {
     double duration = 0.0;     // 総再生時間（秒）
     int width = 0;
