@@ -317,7 +317,7 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
     qsizetype inFrames = buf.frameCount();
     if (inFrames <= 0) return;
 
-    // リセット後の最初のバッファの直前にプリロールを置く（理由は m_prerollPending のコメント）
+    // リセット後の最初のバッファの直前にプリロールを置く（理由は writePrerollSilence の宣言コメント）
     if (m_prerollPending) {
         writePrerollSilence();
         m_prerollPending = false;
