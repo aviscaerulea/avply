@@ -10,7 +10,8 @@ import re
 import subprocess
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,6 +43,8 @@ user32.SetWindowPos.argtypes = [
     wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT,
 ]
 user32.ScreenToClient.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+user32.ChildWindowFromPointEx.argtypes = [wintypes.HWND, wintypes.POINT, wintypes.UINT]
+user32.ChildWindowFromPointEx.restype = wintypes.HWND
 user32.IsWindowVisible.argtypes = [wintypes.HWND]
 user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
@@ -69,8 +72,11 @@ WM_LBUTTONDOWN = 0x0201
 WM_LBUTTONUP = 0x0202
 WM_RBUTTONDOWN = 0x0204
 WM_RBUTTONUP = 0x0205
+WM_MOUSEWHEEL = 0x020A
 MK_LBUTTON = 0x0001
 MK_RBUTTON = 0x0002
+WHEEL_DELTA = 120
+CWP_SKIPINVISIBLE = 0x0001
 QT_CLICK_DELAY = 0.2
 PW_RENDERFULLCONTENT = 2
 SWP_NOMOVE = 0x0002
@@ -268,26 +274,68 @@ class AvplyApp:
 
         hold は押した後と離した後に置く待ち時間（秒）。
         """
-        thread = user32.GetWindowThreadProcessId(self.main_window, None)
         virtual_key = VIRTUAL_KEYS[key]
         scan = user32.MapVirtualKeyW(virtual_key, 0) << 16
         flags = scan | (0x01000000 if key in EXTENDED_KEYS else 0)
         with_alt = "alt" in modifiers
         down, up = (WM_SYSKEYDOWN, WM_SYSKEYUP) if with_alt else (WM_KEYDOWN, WM_KEYUP)
         flags |= 0x20000000 if with_alt else 0
-        codes = [code for name in modifiers for code in MODIFIERS[name]]
+        with self._holding(modifiers):
+            user32.PostMessageW(self.main_window, down, virtual_key, flags | 1)
+            time.sleep(hold)
+            user32.PostMessageW(self.main_window, up, virtual_key, ctypes.c_int32(flags | 0xC0000001).value)
+            if modifiers:
+                self._wait_responsive()
+            time.sleep(hold)
 
+    @contextmanager
+    def _holding(self, modifiers: tuple[str, ...]) -> Iterator[None]:
+        """修飾キーを押したままにする区間"""
+        codes = [code for name in modifiers for code in MODIFIERS[name]]
         me = kernel32.GetCurrentThreadId()
+        thread = user32.GetWindowThreadProcessId(self.main_window, None)
         user32.AttachThreadInput(me, thread, True)
-        set_key_state(codes, pressed=True)
-        user32.PostMessageW(self.main_window, down, virtual_key, flags | 1)
-        time.sleep(hold)
-        user32.PostMessageW(self.main_window, up, virtual_key, ctypes.c_int32(flags | 0xC0000001).value)
-        if codes:
+        set_key_state(codes)
+        try:
+            yield
+        finally:
+            set_key_state([])
+            user32.AttachThreadInput(me, thread, False)
+
+    def wheel(self, class_name: str, forward: bool, *modifiers: str) -> None:
+        """指定したクラス名の部品の中央でホイールを 1 目盛り回す操作"""
+        x, y = self._center(class_name)
+        amount = WHEEL_DELTA if forward else -WHEEL_DELTA
+        with self._holding(modifiers):
+            user32.PostMessageW(
+                self._window_at(x, y), WM_MOUSEWHEEL, (amount & 0xFFFF) << 16, (y & 0xFFFF) << 16 | (x & 0xFFFF)
+            )
             self._wait_responsive()
-        time.sleep(hold)
-        set_key_state(codes, pressed=False)
-        user32.AttachThreadInput(me, thread, False)
+            time.sleep(0.05)
+
+    def click_video(self) -> None:
+        """映像の中央を左クリックする操作"""
+        x, y = self._center("VideoView")
+        target = self._window_at(x, y)
+        point = self._client_point(x, y, target)
+        for message, buttons in [(WM_MOUSEMOVE, 0), (WM_LBUTTONDOWN, MK_LBUTTON), (WM_LBUTTONUP, 0)]:
+            user32.PostMessageW(target, message, buttons, point)
+
+    def _center(self, class_name: str) -> tuple[int, int]:
+        """部品の中央の画面座標"""
+        rect = self.elements(class_name)[0].CurrentBoundingRectangle
+        return (rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2
+
+    def _window_at(self, x: int, y: int) -> int:
+        """画面座標にある最も内側の子ウィンドウ"""
+        window = self.main_window
+        while True:
+            point = wintypes.POINT(x, y)
+            user32.ScreenToClient(window, ctypes.byref(point))
+            child = user32.ChildWindowFromPointEx(window, point, CWP_SKIPINVISIBLE)
+            if not child or child == window:
+                return window
+            window = child
 
     def _wait_responsive(self) -> None:
         """メインウィンドウがメッセージの処理を再開するまでの待機"""
@@ -308,8 +356,11 @@ class AvplyApp:
         invoke(button)
         time.sleep(QT_CLICK_DELAY)
 
-    def drag_slider(self, ratios: list[float]) -> None:
-        """シークバーを ratios の順にたどるドラッグ（0 が左端、1 が右端で、範囲の外も指せる）"""
+    def drag_slider(self, ratios: list[float], release: bool = True) -> None:
+        """シークバーを ratios の順にたどるドラッグ（0 が左端、1 が右端で、範囲の外も指せる）
+
+        release が偽なら、ボタンを押したまま終える。
+        """
         rect = self.elements("RangeSlider")[0].CurrentBoundingRectangle
         y = (rect.top + rect.bottom) // 2 - 4
         points = [
@@ -321,7 +372,8 @@ class AvplyApp:
         for point in points[1:]:
             time.sleep(0.03)
             self._post_mouse(WM_MOUSEMOVE, MK_LBUTTON, point)
-        self._post_mouse(WM_LBUTTONUP, 0, points[-1])
+        if release:
+            self._post_mouse(WM_LBUTTONUP, 0, points[-1])
 
     def choose_menu(self, name: str) -> None:
         """右クリックメニューの項目の選択"""
@@ -331,7 +383,7 @@ class AvplyApp:
         self._post_mouse(WM_RBUTTONDOWN, MK_RBUTTON, point)
         self._post_mouse(WM_RBUTTONUP, 0, point)
         popup = wait_until(
-            lambda: next((w for w in self.windows() if w.handle != self.main_window), None),
+            lambda: next((w for w in self.windows() if w.handle != self.main_window and w.title), None),
             3, "右クリックメニューの表示",
         )
         condition = self._automation.CreatePropertyCondition(uiac.UIA_NamePropertyId, name)
@@ -343,10 +395,10 @@ class AvplyApp:
         user32.PostMessageW(popup.handle, WM_CLOSE, 0, 0)
         wait_until(lambda: popup.handle not in [w.handle for w in self.windows()], 3, "メニューの終了")
 
-    def _client_point(self, x: int, y: int) -> int:
+    def _client_point(self, x: int, y: int, window: int | None = None) -> int:
         """画面座標からメッセージ用のクライアント座標への変換"""
         point = wintypes.POINT(x, y)
-        user32.ScreenToClient(self.main_window, ctypes.byref(point))
+        user32.ScreenToClient(window or self.main_window, ctypes.byref(point))
         return (point.y & 0xFFFF) << 16 | (point.x & 0xFFFF)
 
     def _post_mouse(self, message: int, buttons: int, position: int) -> None:
@@ -371,6 +423,12 @@ class AvplyApp:
         y = area.top - top + (height - shown_height) / 2
         box = tuple(round(v) for v in (x, y, x + shown_width, y + shown_height))
         return self.capture().crop(box)
+
+    def capture_slider(self) -> Image.Image:
+        """シークバーの画像"""
+        left, top, _, _ = window_rect(self.main_window)
+        rect = self.elements("RangeSlider")[0].CurrentBoundingRectangle
+        return self.capture().crop((rect.left - left, rect.top - top, rect.right - left, rect.bottom - top))
 
     def dialogs(self) -> list[str]:
         """メインウィンドウ以外に開いているウィンドウの題名"""
@@ -416,12 +474,14 @@ def invoke(element) -> None:
     pattern.QueryInterface(uiac.IUIAutomationInvokePattern).Invoke()
 
 
-def set_key_state(codes: list[int], pressed: bool) -> None:
-    """接続中の入力キューで修飾キーの状態を変える操作"""
+def set_key_state(pressed: list[int]) -> None:
+    """接続中の入力キューを、pressed のキーだけを押した状態にする操作
+
+    ユーザーが実際に押しているキーは引き継がない。
+    """
     state = (ctypes.c_ubyte * 256)()
-    user32.GetKeyboardState(state)
-    for code in codes:
-        state[code] = 0x80 if pressed else 0
+    for code in pressed:
+        state[code] = 0x80
     user32.SetKeyboardState(state)
 
 

@@ -11,6 +11,7 @@ import wave
 from pathlib import Path
 
 import comtypes.client
+import numpy as np
 from PIL import Image
 
 WIDTH = 640
@@ -108,6 +109,13 @@ H264 = ["-c:v", "libx264", "-preset", "veryfast", "-g", str(FRAME_RATE), "-bf", 
 def make_movie(path: Path, seconds: float, audio_seconds: float | None = None) -> Path:
     """H.264 と AAC の動画の作成"""
     ffmpeg(*video_input(seconds), *tone_input(audio_seconds or seconds), *H264, "-c:a", "aac", path)
+    return path
+
+
+def make_wide_movie(path: Path, seconds: float, width: int, height: int) -> Path:
+    """幅と高さを指定した動画の作成"""
+    ffmpeg("-f", "lavfi", "-i", f"testsrc2=s={width}x{height}:r={FRAME_RATE}:d={seconds}",
+           *tone_input(seconds), *H264, "-pix_fmt", "yuv420p", "-c:a", "aac", path)
     return path
 
 
@@ -213,3 +221,10 @@ def frame_number(video: Image.Image) -> int:
 def is_black(video: Image.Image) -> bool:
     """映像の画像がほぼ真っ黒か"""
     return video.convert("L").getextrema()[1] < 40
+
+
+def red_width(slider: Image.Image) -> int:
+    """シークバーの画像で、赤い区間の表示が占める幅"""
+    pixels = np.asarray(slider.convert("RGB")).astype(int)
+    red = (pixels[..., 0] > 150) & (pixels[..., 1:].max(axis=-1) < 110)
+    return int(red.sum(axis=1).max())

@@ -1,6 +1,7 @@
 # vim: set ft=python ff=unix fenc=utf-8 ts=4 sw=4 sts=4 et :
 """トリムと変換の回帰テスト"""
 
+import os
 import time
 from pathlib import Path
 
@@ -8,7 +9,7 @@ import pytest
 from PIL import Image
 
 import media
-from avply_app import wait_until
+from avply_app import QT_CLICK_DELAY, wait_until
 
 MOVIE_SECONDS = 14
 SEEK_SECONDS = 5
@@ -96,11 +97,16 @@ def test_out_point_at_end_keeps_tail(launch, media_dir):
         assert media.frame_number(image) == MOVIE_SECONDS * media.FRAME_RATE - 1
 
 
-def test_convert_makes_mp4(launch, media_dir, shoot):
+@pytest.fixture
+def av1_encoder() -> None:
+    """動画の変換に要る GPU の確認"""
     try:
         media.ffmpeg("-f", "lavfi", "-i", "color=s=256x256:d=0.1", "-c:v", "av1_nvenc", "-f", "null", "-")
     except AssertionError:
         pytest.skip("av1_nvenc を使える GPU がない")
+
+
+def test_convert_makes_mp4(av1_encoder, launch, media_dir, shoot):
     source = media.make_movie(media_dir / "a.mp4", 6)
     app = launch(source)
     app.choose_menu("ファイルを変換する")
@@ -109,3 +115,65 @@ def test_convert_makes_mp4(launch, media_dir, shoot):
     output = media_dir / "a_mod.mp4"
     assert media.codecs_of(output, "video") == ["av1"]
     assert media.duration_of(output) == pytest.approx(6, abs=0.2)
+
+
+def test_convert_keeps_all_audio_and_drops_subtitles(av1_encoder, launch, media_dir):
+    movie = media.make_two_track_movie(media_dir / "tracks.mkv", 4)
+    script = media_dir / "a.srt"
+    script.write_text("1\n00:00:00,000 --> 00:00:03,000\ntest\n", encoding="utf-8")
+    source = media_dir / "a.mkv"
+    media.ffmpeg("-i", movie, "-i", script, "-map", "0", "-map", "1", "-c", "copy", "-c:s", "srt", source)
+    app = launch(source)
+    app.choose_menu("ファイルを変換する")
+    app.wait_loaded("a_mod.mp4", 60)
+    assert [s[:2] for s in streams_of(media_dir / "a_mod.mp4")] == [
+        ("video", "av1"), ("audio", "opus"), ("audio", "opus"),
+    ]
+
+
+def test_convert_shrinks_wide_video(av1_encoder, launch, media_dir):
+    app = launch(media.make_wide_movie(media_dir / "a.mp4", 4, 2560, 1440))
+    app.choose_menu("ファイルを変換する")
+    app.wait_loaded("a_mod.mp4", 60)
+    video = media.probe(media_dir / "a_mod.mp4")["streams"][0]
+    assert (video["width"], video["height"]) == (2048, 1152)
+
+
+def test_convert_audio_makes_opus(launch, media_dir):
+    app = launch(media.make_tone(media_dir / "a.wav", 6))
+    app.choose_menu("ファイルを変換する")
+    app.wait_loaded("a_mod.opus", 30)
+    output = media_dir / "a_mod.opus"
+    assert media.codecs_of(output, "audio") == ["opus"]
+    assert media.duration_of(output) == pytest.approx(6, abs=0.2)
+
+
+def test_trim_of_processed_file_overwrites_it(launch, media_dir):
+    source = media.make_movie(media_dir / "a_mod.mp4", MOVIE_SECONDS)
+    app = launch(source)
+    size = source.stat().st_size
+    trim_five_seconds(app, source)
+    wait_until(
+        lambda: app.dialogs()
+        or [(e.name, e.stat().st_size != size) for e in os.scandir(media_dir)] == [("a_mod.mp4", True)],
+        20, "上書きの完了",
+    )
+    app.wait_loaded("a_mod.mp4")
+    assert media.duration_of(source) < 7
+    assert sorted(p.name for p in media_dir.glob("*.mp4")) == ["a_mod.mp4"]
+
+
+def test_trim_with_reversed_range_shows_error(launch, media_dir):
+    app = launch(media.make_movie(media_dir / "a.mp4", MOVIE_SECONDS))
+    app.press("space")
+    app.press("right")
+    time.sleep(0.5)
+    app.press("[")
+    time.sleep(QT_CLICK_DELAY)
+    app.press("left")
+    time.sleep(0.5)
+    app.press("]")
+    app.click_button("✂")
+    assert wait_until(app.dialogs, 3, "エラーの表示") == ["範囲エラー"]
+    app.close_dialogs()
+    assert not (media_dir / "a_mod.mp4").exists()

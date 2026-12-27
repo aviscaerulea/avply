@@ -138,3 +138,11 @@ def test_plays_default_audio_track(launch, media_dir):
     assert "flac" in app.status().info
     samples = record(app, "default_track", lambda: None)
     assert dominant_frequency(samples) == pytest.approx(media.SECOND_TONE_HZ, abs=5)
+
+
+def test_speed_change_keeps_pitch(launch, media_dir):
+    app = launch(media.make_tone(media_dir / "a.wav", 60, *PCM))
+    repeat(app, [("up", "ctrl")] * 10, 0.05)()
+    assert app.status().speed == 1.5
+    samples = record(app, "pitch", lambda: time.sleep(1))
+    assert dominant_frequency(samples) == pytest.approx(media.TONE_HZ, abs=5)

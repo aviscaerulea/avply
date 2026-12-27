@@ -58,3 +58,24 @@ def test_subtitles_follow_default_audio_track(new_subtitles, launch, media_dir, 
     changed = ImageChops.difference(with_subtitle, app.capture_video(media.ASPECT)).getbbox()
     assert changed, "字幕の有無で画面が変わらない"
     assert changed[1] > with_subtitle.height * 0.6, f"字幕が映像の下部にない：{changed}"
+
+
+@pytest.mark.parametrize("name", ["audio.wav", "no_audio.mkv"])
+def test_subtitle_is_not_available_without_speech_source(launch, media_dir, name):
+    if name == "audio.wav":
+        source = media.make_tone(media_dir / name, 12)
+    else:
+        source = media.make_silent_movie(media_dir / name, 12, "30")
+    app = launch(source)
+    app.press("s")
+    wait_until(lambda: app.status().subtitle == "N/A", 5, "字幕の N/A 表示")
+
+
+@pytest.mark.skipif(not SUBTITLE_MODEL.exists(), reason="字幕のモデルがない")
+def test_unknown_language_shows_error(new_subtitles, launch, configure, media_dir, expected_warnings):
+    expected_warnings += ["whisper_lang_id: unknown language", "未知の言語コードを指定"]
+    configure({"subtitle": {"language": "jp"}})
+    app = launch(media.make_movie(media_dir / "a.mp4", 12))
+    app.press("s")
+    wait_until(lambda: app.status().subtitle == "ERR", 30, "字幕の ERR 表示")
+    assert not new_subtitles()

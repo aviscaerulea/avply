@@ -5,6 +5,7 @@
 撮影した画面とその一覧画像は out/gui-test/ に残す。
 """
 
+import json
 import re
 import shutil
 from collections.abc import Callable, Iterator
@@ -14,6 +15,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from avply_app import AvplyApp, running_avply_ids
+from hidden_desktop import is_hidden
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 BUILD_DIR = REPOSITORY / "out" / "Release"
@@ -30,14 +32,10 @@ SHEET_COLUMNS = 4
 SHEET_ROWS = 5
 THUMBNAIL = (400, 300)
 
-LOCAL_CONFIG = f"""\
-[audio]
-volume = 1.00
-silence_tone_enabled = false
-
-[subtitle]
-model = "{SUBTITLE_MODEL.as_posix()}"
-"""
+LOCAL_CONFIG = {
+    "audio": {"volume": 1.0, "silence_tone_enabled": False},
+    "subtitle": {"model": SUBTITLE_MODEL.as_posix()},
+}
 
 
 def exit_if_avply_is_running() -> None:
@@ -51,7 +49,9 @@ def exit_if_avply_is_running() -> None:
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
-    """起動中の avply の検査と、検査対象の写しの作成"""
+    """専用のデスクトップと起動中の avply の検査と、検査対象の写しの作成"""
+    if not is_hidden():
+        pytest.exit("hidden_desktop.py を通さずに起動した。実行の方法は .claude/rules/gui-test.md にある。", returncode=2)
     exit_if_avply_is_running()
     if not (BUILD_DIR / "avply.exe").exists():
         pytest.exit("out/Release/avply.exe がない。先に build.ps1 を実行する。", returncode=2)
@@ -63,7 +63,17 @@ def pytest_sessionstart(session: pytest.Session) -> None:
         BUILD_DIR, APP_DIR,
         ignore=shutil.ignore_patterns("model", "vc_redist*", "*.local.toml", "*.log", "*.lib", "*.exp"),
     )
-    (APP_DIR / "avply.local.toml").write_text(LOCAL_CONFIG, encoding="utf-8")
+    write_config({})
+
+
+def write_config(changes: dict[str, dict]) -> None:
+    """テスト用の設定に changes を重ねた avply.local.toml の作成"""
+    lines = []
+    for section in LOCAL_CONFIG | changes:
+        lines.append(f"[{section}]")
+        values = LOCAL_CONFIG.get(section, {}) | changes.get(section, {})
+        lines += [f"{key} = {json.dumps(value)}" for key, value in values.items()]
+    (APP_DIR / "avply.local.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def pytest_sessionfinish(session: pytest.Session) -> None:
@@ -98,6 +108,13 @@ def media_dir(request: pytest.FixtureRequest) -> Path:
 
 
 @pytest.fixture
+def configure() -> Iterator[Callable[[dict[str, dict]], None]]:
+    """起動前に設定を変える関数（テストの後に元へ戻す）"""
+    yield write_config
+    write_config({})
+
+
+@pytest.fixture
 def shoot(request: pytest.FixtureRequest) -> Callable[[AvplyApp, str], None]:
     """画面を撮って out/gui-test/shots へ残す関数"""
     count = 0
@@ -111,7 +128,13 @@ def shoot(request: pytest.FixtureRequest) -> Callable[[AvplyApp, str], None]:
 
 
 @pytest.fixture
-def launch(request: pytest.FixtureRequest, shoot) -> Iterator[Callable[[Path], AvplyApp]]:
+def expected_warnings() -> list[str]:
+    """正常時にも出る警告の一部分（テストごとに足せる）"""
+    return [EXPECTED_WARNING]
+
+
+@pytest.fixture
+def launch(request: pytest.FixtureRequest, shoot, expected_warnings) -> Iterator[Callable[[Path], AvplyApp]]:
     """avply を起動して再生開始まで待つ関数
 
     テストの後に閉じ、終了コード、警告ログ、クラッシュダンプ、残ったダイアログを検査する。
@@ -141,17 +164,17 @@ def launch(request: pytest.FixtureRequest, shoot) -> Iterator[Callable[[Path], A
             exit_code = app.close()
             assert exit_code == 0, f"終了コードが 0 でない：{exit_code}"
         assert not (work_dir / "avply_crash.dmp").exists(), "クラッシュダンプができた"
-        warnings = unexpected_warnings(warning_log)
+        warnings = unexpected_warnings(warning_log, expected_warnings)
         assert not warnings, "avply.log に警告が残った：\n" + "\n".join(warnings)
     finally:
         for app in apps:
             app.kill()
 
 
-def unexpected_warnings(log: Path) -> list[str]:
-    """正常時にも出る行を除いた警告"""
+def unexpected_warnings(log: Path, expected: list[str]) -> list[str]:
+    """想定した行を除いた警告"""
     lines = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
-    return [line for line in lines if line.strip() and EXPECTED_WARNING not in line]
+    return [line for line in lines if line.strip() and not any(part in line for part in expected)]
 
 
 def test_slug(request: pytest.FixtureRequest) -> str:
