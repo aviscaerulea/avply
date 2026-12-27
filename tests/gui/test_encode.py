@@ -19,7 +19,8 @@ MAKERS = {
     "subtitled.mkv": lambda path: media.make_subtitled_movie(path, MOVIE_SECONDS),
     "mov_text.mkv": lambda path: media.make_subtitled_movie(path, MOVIE_SECONDS, "mov_text", "mp4"),
     "h264.webm": lambda path: media.make_subtitled_movie(path, MOVIE_SECONDS),
-    "video.opus": lambda path: media.make_opus_with_video(path, MOVIE_SECONDS),
+    "video.opus": lambda path: media.make_webm(path, MOVIE_SECONDS, "libvpx-vp9", MOVIE_SECONDS),
+    "vp8.ogg": lambda path: media.make_webm(path, MOVIE_SECONDS, "libvpx", 1),
     "two_audio.opus": lambda path: media.make_two_track_opus(path, MOVIE_SECONDS),
     "32bit.flac": lambda path: media.make_tone(
         path, MOVIE_SECONDS, "-c:a", "flac", "-sample_fmt", "s32",
@@ -69,6 +70,7 @@ def test_trim_keeps_writable_streams_and_length(launch, media_dir, shoot, name):
     assert streams_of(output) == kept
     assert media.duration_of(output) == pytest.approx(SEEK_SECONDS, abs=1.1)
     assert media.decoded_seconds(output) == pytest.approx(SEEK_SECONDS, abs=1.1)
+    assert media.start_times_of(output) == pytest.approx([0] * len(kept), abs=0.1)
     if media.codecs_of(output, "video"):
         assert start - 1.1 <= media.first_frame(output) / media.FRAME_RATE <= start + 0.1
     app.wait_loaded(output.name)

@@ -38,6 +38,12 @@ bool canCopySubtitle(const QString& codec, const QString& format)
     return kWritableCodecs.value(format).contains(codec);
 }
 
+// 出力を ogg 系の muxer で書く拡張子かの判定
+bool isOggFormat(const QString& outExt)
+{
+    return outExt == "ogg" || outExt == "opus";
+}
+
 // 映像を再エンコードせずに書き込める出力形式かの判定
 bool canCopyVideo(const QString& codec, const QString& outExt)
 {
@@ -93,6 +99,21 @@ QStringList mapArgs(const EncodeParams& params, const QString& outExt)
         if (keep) args << "-map" << QString("0:%1").arg(s.index);
     }
     return args;
+}
+
+// ストリームコピーの出力を 0 秒から始める引数の組み立て
+QStringList zeroStartArgs(const EncodeParams& params, const QString& outExt)
+{
+    // 入力シークは映像のキーフレームまで戻るため、先頭の時刻が負になる。ogg の muxer は負の時刻を
+    // そのまま書き、復号できないファイルになる
+    if (!isOggFormat(outExt) || params.inSec <= 0.0) return {};
+    const bool keepsVideo = std::any_of(
+        params.streams.cbegin(), params.streams.cend(), [&outExt](const StreamInfo& s) {
+            return s.kind == StreamInfo::Kind::Video && canCopyVideo(s.codec, outExt);
+        });
+    // -copypriorss 0 は開始位置より前のパケットを捨てるため、区間内にキーフレームがない映像が消える
+    if (keepsVideo) return { "-avoid_negative_ts", "make_zero" };
+    return { "-copypriorss", "0" };
 }
 
 } // namespace
@@ -225,7 +246,7 @@ void Encoder::encode(const EncodeParams& params)
     }
     else {
         // ストリームコピー：再エンコードせずキーフレーム単位で切り出す
-        args << "-c" << "copy";
+        args << "-c" << "copy" << zeroStartArgs(params, outExt);
         // flac の muxer は、コピーでは STREAMINFO に元の全長を残すため、可逆のまま圧縮し直す。
         // エンコーダは -strict experimental がないと 32bit を 24bit へ下げる
         if (outExt == "flac") {

@@ -58,6 +58,11 @@ def codecs_of(path: Path, kind: str) -> list[str]:
     return [s["codec_name"] for s in probe(path)["streams"] if s["codec_type"] == kind]
 
 
+def start_times_of(path: Path) -> list[float]:
+    """各ストリームの開始時刻（秒）の一覧（ffprobe が時刻を返さないストリームは無限大）"""
+    return [float(s.get("start_time", "inf")) for s in probe(path)["streams"]]
+
+
 def decoded_seconds(path: Path) -> float:
     """先頭の音声トラックを復号した長さ（秒）
 
@@ -134,11 +139,11 @@ def make_subtitled_movie(path: Path, seconds: float, codec: str = "srt", contain
     return path
 
 
-def make_opus_with_video(path: Path, seconds: float) -> Path:
-    """中身が VP9 と Opus の WebM である .opus の作成"""
+def make_webm(path: Path, seconds: float, video_encoder: str, keyframe_seconds: int) -> Path:
+    """拡張子によらず中身が WebM（音声は Opus）であるファイルの作成"""
     ffmpeg(
-        *video_input(seconds), *tone_input(seconds), "-c:v", "libvpx-vp9", "-deadline", "realtime",
-        "-cpu-used", "8", "-g", str(FRAME_RATE), "-c:a", "libopus", "-f", "webm", path,
+        *video_input(seconds), *tone_input(seconds), "-c:v", video_encoder, "-deadline", "realtime",
+        "-cpu-used", "8", "-g", str(keyframe_seconds * FRAME_RATE), "-c:a", "libopus", "-f", "webm", path,
     )
     return path
 
