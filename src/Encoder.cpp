@@ -36,6 +36,14 @@ bool canCopySubtitle(const QString& codec, const QString& outExt)
     return outExt == "mkv" || kWritableCodecs.value(outExt).contains(codec);
 }
 
+// 映像を再エンコードせずに書き込める出力形式かの判定
+bool canCopyVideo(const QString& codec, const QString& outExt)
+{
+    // opus の muxer は映像を書けず、ogg の muxer が書ける映像は Theora と VP8 だけ。書けない映像があると出力全体が失敗する
+    if (outExt == "opus") return false;
+    return outExt != "ogg" || codec == "theora" || codec == "vp8";
+}
+
 // 出力に残すトラックを選ぶ -map 引数の組み立て
 QStringList mapArgs(const EncodeParams& params, const QString& outExt)
 {
@@ -52,7 +60,7 @@ QStringList mapArgs(const EncodeParams& params, const QString& outExt)
         bool keep = false;
         switch (s.kind) {
         case StreamInfo::Kind::Video:
-            keep = copy || (params.hasVideo && !gotVideo);
+            keep = copy ? canCopyVideo(s.codec, outExt) : (params.hasVideo && !gotVideo);
             gotVideo = true;
             break;
         case StreamInfo::Kind::Cover:
