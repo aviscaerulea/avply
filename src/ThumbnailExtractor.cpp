@@ -215,9 +215,7 @@ void ThumbnailExtractor::cancelInflight(bool synchronous)
     // 親子破棄に乗ると ~QProcess() の waitForFinished(30000) が GUI thread を止めるため切り離す
     proc->setParent(nullptr);
     proc->kill();
-    if (!proc->waitForFinished(50)) {
-        qWarning() << "ThumbnailExtractor: process did not terminate within 50ms; cleanup deferred to finished() signal";
-    }
+    proc->waitForFinished(50);
 }
 
 void ThumbnailExtractor::putCache(int key, const QPixmap& pix)
