@@ -272,5 +272,8 @@ SoundTouch、WebRTC Audio Processing、whisper.cpp の著作権表示とライ�
 - whisper.cpp（MIT）  
   DLL を同梱する。MIT は LGPL v3 と両立する。再配布には著作権表示とライセンス文の添付が要る。
 
-- ffmpeg  
-  外部プロセスとして呼び出すため、リンク関係は生じない。
+- FFmpeg の共有ライブラリ（LGPL v2.1 以降）  
+  Qt に付属する DLL を同梱し、Qt Multimedia が再生に使う。動的リンクのため、利用者は同名の DLL を差し替えて入れ替えられる。
+
+- ffmpeg.exe  
+  配布 zip には含めない。外部プロセスとして呼び出すため、リンク関係は生じない。

@@ -277,4 +277,8 @@ License handling for the dependencies is as follows.
   RNNoise, PFFFT and others are linked statically along with it
 - whisper.cpp (MIT): bundled as DLLs; MIT is compatible with LGPL v3.
   Redistribution requires its copyright notice and license text
-- ffmpeg: invoked as an external process, so no linking relationship arises
+- FFmpeg shared libraries (LGPL v2.1 or later): the DLLs that ship with Qt are bundled
+  and used by Qt Multimedia for playback. They are linked dynamically, so users can
+  replace them by swapping in DLLs of the same name
+- ffmpeg.exe: not included in the release zip; invoked as an external process, so no
+  linking relationship arises
