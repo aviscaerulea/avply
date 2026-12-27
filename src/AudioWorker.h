@@ -85,6 +85,7 @@ public slots:
     void resumeBuffers();
 
     // 再生音量を更新する（0.0〜1.0）
+    // 再生中の出力は、クリックを防ぐため一定の傾きで新しい音量へ近づく
     void setVolume(double volume);
 
     // 音声強調の ON/OFF を切り替える
@@ -136,6 +137,9 @@ private:
     // 空の sink へ書くと 0 から開始値への段差になるためだ
     void writeFadeOutRamp();
 
+    // 最後に sink へ書いたフレームから frames フレーム後に適用する音量
+    float volumeAfter(qsizetype frames) const;
+
     // プリロール（kPrerollMs の無音）を sink へ書く
     // リセット後に最初に受理したバッファを書く直前に onAudioBuffer が呼ぶ。以後のストリーム全体が
     // プリロール分だけ後ろへずれ、プリロールが sink 残量を常にその分だけ前倒しに保つ。表示時刻ちょうどに
@@ -172,6 +176,8 @@ private:
     // switchToDefaultDevice はこれと現デフォルトを比較し、重複した sink 再生成を抑える
     QByteArray   m_sinkDeviceId;
     double       m_volume  = 1.0;
+    // 最後に sink へ書いたフレームに適用した音量。m_volume との差を volumeAfter の傾きで詰める
+    float        m_appliedVolume = 1.0f;
     // DSP 処理用の作業バッファ
     // 毎呼び出しの QByteArray 確保は new/delete スパイクを招くため再利用する。
     // 必要サイズに足りないときだけ resize で拡張する

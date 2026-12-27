@@ -26,6 +26,8 @@ constexpr qint64 kSeekMatchToleranceUs = 1'000'000;
 constexpr qint64 kSeekGateTimeoutMs = 500;
 // ランプ長（ms）。リセット後のフェードインと、シーク時の無音へのフェードアウトで共用する
 constexpr int kRampMs = 5;
+// 音量変更を反映する傾き（0% から 100% までの所要時間、ms）。5% の変更は 5ms で終わる
+constexpr int kVolumeSlewFullScaleMs = 100;
 // プリロール（先行無音）の長さ（ms）
 // Qt の renderer はバッファを表示時刻ちょうどに送出するため、sink はバッファ長ぶんを鳴らし終えた
 // 瞬間に次のバッファを受け取る。到着がわずかに遅れるだけで sink が空になり、WASAPI が挟む無音の穴が
@@ -173,6 +175,13 @@ void AudioWorker::armFadeIn()
     m_fadeInFramesLeft = rampFrames(m_format);
 }
 
+float AudioWorker::volumeAfter(qsizetype frames) const
+{
+    const float maxDelta = static_cast<float>(frames) * 1000.0f
+                         / (static_cast<float>(m_format.sampleRate()) * kVolumeSlewFullScaleMs);
+    return std::clamp(static_cast<float>(m_volume), m_appliedVolume - maxDelta, m_appliedVolume + maxDelta);
+}
+
 void AudioWorker::writePrerollSilence()
 {
     if (!m_sink || !m_sinkDev) return;
@@ -312,6 +321,8 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
     if (m_prerollPending) {
         writePrerollSilence();
         m_prerollPending = false;
+        // 無音から始まるため、停止中に変わった音量は補間せず最初から適用する
+        m_appliedVolume = static_cast<float>(m_volume);
         m_trimFramesLeft = m_trimPending ? excessInputFrames() : 0;
         m_trimPending = false;
     }
@@ -420,15 +431,14 @@ void AudioWorker::drainOutput()
 
     // 音量適用のラムダ
     // m_pendingTail / enhancer 出力のいずれも pre-volume（post-enhancer）として保持し、
-    // sink への書き込み直前にここで最新 m_volume を適用する。退避から書き戻しの間に
-    // ユーザが音量を変更しても旧音量で出力されない。
-    // リセット直後は先頭 kRampMs 分へ線形ランプを掛ける。残フレーム数の減算は実際に sink へ
-    // 書けた分だけ書き込み側で行い、partial write で書き戻す区間にも同じランプ位置を再適用する
+    // sink への書き込み直前にここで音量を適用する。音量は最後に書いたフレームの値から最新の m_volume へ
+    // 一定の傾きで近づけ、変更の段差がクリックになるのを防ぐ。
+    // リセット直後は先頭 kRampMs 分へ線形ランプを掛ける。残フレーム数の減算と m_appliedVolume の更新は
+    // 実際に sink へ書けた分だけ書き込み側で行い、partial write で書き戻す区間にも同じ位置の値を再適用する
     auto applyVolume = [this, channels](const char* src, qint64 bytes) -> const char* {
         if (m_volumeWork.size() < bytes) {
             m_volumeWork.resize(bytes);
         }
-        const float     vol     = static_cast<float>(m_volume);
         const float*    in      = reinterpret_cast<const float*>(src);
         float*          out     = reinterpret_cast<float*>(m_volumeWork.data());
         const qsizetype samples = bytes / static_cast<qsizetype>(sizeof(float));
@@ -436,10 +446,11 @@ void AudioWorker::drainOutput()
         const qsizetype fadeSamples = std::min<qsizetype>(m_fadeInFramesLeft * channels, samples);
         for (qsizetype i = 0; i < fadeSamples; ++i) {
             const qsizetype frame = fadeTotal - m_fadeInFramesLeft + i / channels;
-            out[i] = in[i] * vol * (static_cast<float>(frame) / static_cast<float>(fadeTotal));
+            out[i] = in[i] * volumeAfter(i / channels + 1)
+                   * (static_cast<float>(frame) / static_cast<float>(fadeTotal));
         }
         for (qsizetype i = fadeSamples; i < samples; ++i) {
-            out[i] = in[i] * vol;
+            out[i] = in[i] * volumeAfter(i / channels + 1);
         }
         return m_volumeWork.constData();
     };
@@ -487,6 +498,7 @@ void AudioWorker::drainOutput()
         }
         const qint64 consumed = written;
         m_fadeInFramesLeft = std::max<qsizetype>(0, m_fadeInFramesLeft - consumed / frameBytes);
+        m_appliedVolume = volumeAfter(consumed / frameBytes);
         noteLastWritten(outPtr, consumed);
         if (consumed < m_pendingTail.size()) {
             // 一部しか書けなかった分を先頭から除去して保持し、enhancer ドレインは次回まで持ち越す
@@ -534,6 +546,7 @@ void AudioWorker::drainOutput()
         }
         const qint64 consumed = written;
         m_fadeInFramesLeft = std::max<qsizetype>(0, m_fadeInFramesLeft - consumed / frameBytes);
+        m_appliedVolume = volumeAfter(consumed / frameBytes);
         noteLastWritten(outPtr, consumed);
 
         // 未送出分は実際に書けた consumed を起点に pre-volume のまま pendingTail へ退避する。
