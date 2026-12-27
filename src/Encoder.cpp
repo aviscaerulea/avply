@@ -71,6 +71,19 @@ QStringList mapArgs(const EncodeParams& params, const QString& outExt)
     return args;
 }
 
+// 出力が webm でも matroska の muxer で書く必要があるかの判定
+bool needsMatroskaMuxer(const EncodeParams& params, const QString& outExt)
+{
+    if (params.mode != EncodeMode::StreamCopy || outExt != "webm") return false;
+    // webm の muxer は、映像は VP8、VP9、AV1、音声は Vorbis、Opus しか受け付けず、他が 1 本でもあると失敗する
+    static const QStringList kVideoCodecs = { "vp8", "vp9", "av1" };
+    static const QStringList kAudioCodecs = { "vorbis", "opus" };
+    return std::any_of(params.streams.cbegin(), params.streams.cend(), [](const StreamInfo& s) {
+        return (s.kind == StreamInfo::Kind::Video && !kVideoCodecs.contains(s.codec))
+            || (s.kind == StreamInfo::Kind::Audio && !kAudioCodecs.contains(s.codec));
+    });
+}
+
 } // namespace
 
 Encoder::Encoder(const QString& ffmpegPath, QObject* parent)
@@ -219,6 +232,10 @@ void Encoder::encode(const EncodeParams& params)
     // +faststart は ISOBMFF 系コンテナ専用。それ以外（opus/ogg/mp3/wav 等）に付けると ffmpeg が警告を出す
     if (outExt == "mp4" || outExt == "m4a" || outExt == "mov") {
         args << "-movflags" << "+faststart";
+    }
+
+    if (needsMatroskaMuxer(params, outExt)) {
+        args << "-f" << "matroska";
     }
 
     args << m_tempPath;
