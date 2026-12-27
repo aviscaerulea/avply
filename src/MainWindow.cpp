@@ -746,7 +746,11 @@ void MainWindow::issueSeek(qint64 ms)
         m_pendingSeekMs = -1;
         return;
     }
+    const qint64 videoDurationMs = static_cast<qint64>(m_info.videoDuration * 1000.0);
+    const bool leavesVideo = !isAudioOnly() && m_videoView->position() < videoDurationMs && ms >= videoDurationMs;
     m_videoView->setPosition(ms);
+    // Qt は映像の終端以降へのシークで映像フレームを届けず、シーク前の絵が残る
+    if (leavesVideo) m_videoView->clearVideoOutput();
     // 実際より短い尺を持つファイルでは、QMediaPlayer が尺を過ぎた再生位置を尺の値で返す。
     // 停止した位置が末尾かを再生位置からは判定できないため、停止中のシーク先で覚える
     const qint64 mediaEndMs = std::min(m_videoView->duration(), static_cast<qint64>(m_info.duration * 1000.0));
@@ -755,7 +759,6 @@ void MainWindow::issueSeek(qint64 ms)
     m_seekTimer.start();
     // 音声のみのファイルと、映像の終端以降へのシークでは映像フレームが届かないため、
     // フレームを待たず最小間隔だけで間引く
-    const qint64 videoDurationMs = static_cast<qint64>(m_info.videoDuration * 1000.0);
     m_seekAwaitingFrame = !isAudioOnly() && ms < videoDurationMs;
     if (m_seekAwaitingFrame) {
         m_seekFrameTimeout.start();

@@ -30,6 +30,10 @@ public:
     // 直後に同等の映像を開き直す経路でのチラつき軽減用）
     void clear(bool keepVisible = false);
 
+    // 表示中の映像の消去
+    // 次の映像フレームが届くまで背景色だけを表示する。再生の状態と位置は変えない
+    void clearVideoOutput();
+
     // 現在の再生位置をミリ秒で返す
     qint64 position() const;
 
@@ -141,9 +145,6 @@ private:
     // AudioWorker::pauseOutput を audio thread へ投げる
     // ユーザ操作の一時停止（pause）と末尾到達の自動停止の両方から呼ぶ
     void requestPauseOutput();
-
-    // 表示中の映像の消去
-    void clearVideoOutput();
 
     QQuickView*         m_quickView;
     QWidget*            m_videoContainer = nullptr;

@@ -118,11 +118,19 @@ def test_stops_at_end_and_restarts_from_top(launch, media_dir, shoot, name):
     assert app.is_playing()
 
 
-def test_paused_seek_to_end_then_space_restarts(launch, media_dir):
-    app = launch(media.make_movie(media_dir / "a.mp4", 10))
+@pytest.mark.parametrize("audio_seconds", [10, 10.1], ids=["same_length", "audio_longer"])
+def test_paused_seek_to_end_then_space_restarts(launch, media_dir, audio_seconds):
+    video_seconds = 10
+    app = launch(media.make_movie(media_dir / "a.mp4", video_seconds, audio_seconds))
     pause(app)
     app.press("right", "shift")
     wait_until(lambda: app.position_ratio() >= 0.97, 3, "末尾への移動")
+    time.sleep(0.6)
+    if audio_seconds > video_seconds:
+        assert media.is_black(app.capture_video(media.ASPECT)), "シーク前の映像が残った"
+    else:
+        last_frame = video_seconds * media.FRAME_RATE - 1
+        assert shown_frame(app) == pytest.approx(last_frame, abs=SEEK_TOLERANCE_FRAMES)
     app.press("space")
     wait_until(lambda: 0 < app.position_ratio() < 0.5, 3, "1 回の再生操作で先頭から再生")
     assert app.is_playing()
