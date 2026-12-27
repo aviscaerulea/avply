@@ -25,7 +25,7 @@ constexpr int kReplaceRetryCount = 10;
 constexpr int kReplaceRetryIntervalMs = 100;
 
 // 字幕を再エンコードせずに書き込める出力形式かの判定
-bool canCopySubtitle(const QString& codec, const QString& outExt)
+bool canCopySubtitle(const QString& codec, const QString& format)
 {
     // 書けない字幕が 1 本でもあると、ffmpeg は出力全体を失敗させる
     static const QHash<QString, QStringList> kWritableCodecs = {
@@ -35,7 +35,7 @@ bool canCopySubtitle(const QString& codec, const QString& outExt)
         { "mkv",  { "subrip", "ass", "webvtt", "text", "dvd_subtitle", "dvb_subtitle",
                     "hdmv_pgs_subtitle", "hdmv_text_subtitle", "arib_caption" } },
     };
-    return kWritableCodecs.value(outExt).contains(codec);
+    return kWritableCodecs.value(format).contains(codec);
 }
 
 // 映像を再エンコードせずに書き込める出力形式かの判定
@@ -44,6 +44,19 @@ bool canCopyVideo(const QString& codec, const QString& outExt)
     // opus の muxer は映像を書けず、ogg の muxer が書ける映像は Theora と VP8 だけ。書けない映像があると出力全体が失敗する
     if (outExt == "opus") return false;
     return outExt != "ogg" || codec == "theora" || codec == "vp8";
+}
+
+// 出力が webm でも matroska の muxer で書く必要があるかの判定
+bool needsMatroskaMuxer(const EncodeParams& params, const QString& outExt)
+{
+    if (params.mode != EncodeMode::StreamCopy || outExt != "webm") return false;
+    // webm の muxer は、映像は VP8、VP9、AV1、音声は Vorbis、Opus しか受け付けず、他が 1 本でもあると失敗する
+    static const QStringList kVideoCodecs = { "vp8", "vp9", "av1" };
+    static const QStringList kAudioCodecs = { "vorbis", "opus" };
+    return std::any_of(params.streams.cbegin(), params.streams.cend(), [](const StreamInfo& s) {
+        return (s.kind == StreamInfo::Kind::Video && !kVideoCodecs.contains(s.codec))
+            || (s.kind == StreamInfo::Kind::Audio && !kAudioCodecs.contains(s.codec));
+    });
 }
 
 // 出力に残すトラックを選ぶ -map 引数の組み立て
@@ -56,6 +69,7 @@ QStringList mapArgs(const EncodeParams& params, const QString& outExt)
         || outExt == "avi" || outExt == "ogg" || outExt == "opus";
     if (copy && !isMultiTrack) return {};
 
+    const QString subtitleFormat = needsMatroskaMuxer(params, outExt) ? QStringLiteral("mkv") : outExt;
     QStringList args;
     bool gotVideo = false;
     for (const StreamInfo& s : params.streams) {
@@ -73,25 +87,12 @@ QStringList mapArgs(const EncodeParams& params, const QString& outExt)
             keep = copy || s.decodable;
             break;
         case StreamInfo::Kind::Subtitle:
-            keep = copy && canCopySubtitle(s.codec, outExt);
+            keep = copy && canCopySubtitle(s.codec, subtitleFormat);
             break;
         }
         if (keep) args << "-map" << QString("0:%1").arg(s.index);
     }
     return args;
-}
-
-// 出力が webm でも matroska の muxer で書く必要があるかの判定
-bool needsMatroskaMuxer(const EncodeParams& params, const QString& outExt)
-{
-    if (params.mode != EncodeMode::StreamCopy || outExt != "webm") return false;
-    // webm の muxer は、映像は VP8、VP9、AV1、音声は Vorbis、Opus しか受け付けず、他が 1 本でもあると失敗する
-    static const QStringList kVideoCodecs = { "vp8", "vp9", "av1" };
-    static const QStringList kAudioCodecs = { "vorbis", "opus" };
-    return std::any_of(params.streams.cbegin(), params.streams.cend(), [](const StreamInfo& s) {
-        return (s.kind == StreamInfo::Kind::Video && !kVideoCodecs.contains(s.codec))
-            || (s.kind == StreamInfo::Kind::Audio && !kAudioCodecs.contains(s.codec));
-    });
 }
 
 } // namespace
