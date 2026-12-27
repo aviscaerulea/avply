@@ -174,6 +174,14 @@ def make_tone(path: Path, seconds: float, *encoder: str) -> Path:
     return path
 
 
+def make_long_opus(path: Path, seconds: int) -> Path:
+    """変換に時間がかかる、長い .opus の作成"""
+    part = make_tone(path.with_name("part.opus"), 10, "-c:a", "libopus", "-b:a", "16k")
+    ffmpeg("-stream_loop", str(seconds // 10 - 1), "-i", part, "-c", "copy", path)
+    part.unlink()
+    return path
+
+
 def make_two_track_opus(path: Path, seconds: float) -> Path:
     """音声 2 本の .opus の作成"""
     ffmpeg(
@@ -206,6 +214,21 @@ def speak(path: Path, text: str) -> Path:
     return path
 
 
+def make_speech(path: Path, repeats: int, volume: float, layout: str) -> Path:
+    """文章を繰り返し読み上げる WAV の作成（layout は ffmpeg の pan の指定）"""
+    speech = speak(path.with_name("speech.wav"), "明日の天気は、晴れのち曇りでしょう。東の風が、やや強く吹くでしょう。")
+    ffmpeg("-stream_loop", str(repeats), "-i", speech,
+           "-af", f"aresample=48000,volume={volume},pan={layout}", path)
+    return path
+
+
+def make_noise(path: Path, seconds: float) -> Path:
+    """小音量の雑音（ホワイトノイズ）の作成"""
+    source = f"anoisesrc=a={TONE_AMPLITUDE}:c=white:r=48000:d={seconds}:seed=1"
+    ffmpeg("-f", "lavfi", "-i", source, "-ac", "2", path)
+    return path
+
+
 def make_two_speech_movie(path: Path, seconds: float, first: str, default: str) -> Path:
     """2 本の音声で別の文章を読み上げ、2 本目だけに default フラグが付いた動画の作成"""
     first_wav = speak(path.with_name("first.wav"), first)
@@ -233,6 +256,14 @@ def frame_number(video: Image.Image) -> int:
 def is_black(video: Image.Image) -> bool:
     """映像の画像がほぼ真っ黒か"""
     return video.convert("L").getextrema()[1] < 40
+
+
+def has_center_line(slider: Image.Image) -> bool:
+    """シークバーの画像で、波形の代わりの線だけが中央にあるか"""
+    gray = np.asarray(slider.convert("L")).astype(int)
+    rows = np.median(gray[:, gray.shape[1] // 4:gray.shape[1] * 3 // 4], axis=1)
+    bright = np.flatnonzero(rows > np.median(rows) + 30)
+    return 1 <= len(bright) <= 2 and abs(bright[0] - len(rows) // 2) <= 3
 
 
 def red_width(slider: Image.Image) -> int:

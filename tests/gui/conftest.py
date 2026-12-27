@@ -8,6 +8,7 @@
 import json
 import re
 import shutil
+import winreg
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -27,6 +28,9 @@ WORK_DIR = RESULT_DIR / "work"
 SUBTITLE_MODEL = BUILD_DIR / "model" / "ggml-large-v3-turbo-q5_0.bin"
 
 EXPECTED_WARNING = "WhisperEngine: backends="
+
+PREFERENCES_KEY = r"Software\avply\avply"
+PREFERENCE_NAMES = ("topmostWhilePlaying", "singleInstance", "aboveNormalPriority")
 
 SHEET_COLUMNS = 4
 SHEET_ROWS = 5
@@ -134,10 +138,12 @@ def expected_warnings() -> list[str]:
 
 
 @pytest.fixture
-def launch(request: pytest.FixtureRequest, shoot, expected_warnings) -> Iterator[Callable[[Path], AvplyApp]]:
+def launch(request: pytest.FixtureRequest, shoot, expected_warnings) -> Iterator[Callable[..., AvplyApp]]:
     """avply を起動して再生開始まで待つ関数
 
-    テストの後に閉じ、終了コード、警告ログ、クラッシュダンプ、残ったダイアログを検査する。
+    loads が偽なら再生開始を待たない。variables は avply にだけ渡す環境変数を表す。
+    テストの後に、テストの中で閉じていないものを閉じ、警告ログとクラッシュダンプを検査する（終了コードと残ったダイアログは close が検査する）。
+    前のものを閉じてから次を起動するときは、起動の前に警告ログを検査して消す。
     """
     apps: list[AvplyApp] = []
     work_dir = WORK_DIR / test_slug(request)
@@ -145,30 +151,68 @@ def launch(request: pytest.FixtureRequest, shoot, expected_warnings) -> Iterator
     warning_log = APP_DIR / "avply.log"
     warning_log.unlink(missing_ok=True)
 
-    def start(media: Path) -> AvplyApp:
+    def assert_no_warnings() -> None:
+        warnings = unexpected_warnings(warning_log, expected_warnings)
+        assert not warnings, "avply.log に警告が残った：\n" + "\n".join(warnings)
+
+    def start(media: Path | None, loads: bool = True, variables: dict[str, str] | None = None) -> AvplyApp:
+        if apps and all(a.closed for a in apps):
+            assert_no_warnings()
+            warning_log.unlink(missing_ok=True)
         exit_if_avply_is_running()
-        app = AvplyApp(APP_DIR / "avply.exe", media, work_dir)
+        app = AvplyApp(APP_DIR / "avply.exe", media, work_dir, variables)
         apps.append(app)
-        app.wait_loaded(media.name)
+        if loads:
+            app.wait_loaded(media.name)
         return app
 
     yield start
 
     try:
-        for app in apps:
+        for app in (a for a in apps if not a.closed):
             crashed = app.process.poll()
             assert crashed is None, f"テスト中に avply.exe が終了した（終了コード {crashed}）"
             shoot(app, "last")
-            dialogs = app.dialogs()
-            assert not dialogs, f"閉じていないダイアログがある：{dialogs}"
-            exit_code = app.close()
-            assert exit_code == 0, f"終了コードが 0 でない：{exit_code}"
+            app.close()
         assert not (work_dir / "avply_crash.dmp").exists(), "クラッシュダンプができた"
-        warnings = unexpected_warnings(warning_log, expected_warnings)
-        assert not warnings, "avply.log に警告が残った：\n" + "\n".join(warnings)
+        assert_no_warnings()
     finally:
         for app in apps:
             app.kill()
+
+
+@pytest.fixture
+def preferences() -> Iterator[Callable[..., None]]:
+    """レジストリの設定 3 項目を変える関数
+
+    3 項目がない状態で始め、テストの後に利用者の値へ戻す。
+    """
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, PREFERENCES_KEY) as key:
+        saved = {name: value for name in PREFERENCE_NAMES if (value := read_preference(name)) is not None}
+        try:
+            for name in saved:
+                winreg.DeleteValue(key, name)
+
+            def change(**values: bool) -> None:
+                for name, value in values.items():
+                    winreg.SetValueEx(key, name, 0, winreg.REG_SZ, str(value).lower())
+
+            yield change
+        finally:
+            for name in PREFERENCE_NAMES:
+                if name in saved:
+                    winreg.SetValueEx(key, name, 0, winreg.REG_SZ, saved[name])
+                elif read_preference(name) is not None:
+                    winreg.DeleteValue(key, name)
+
+
+def read_preference(name: str) -> str | None:
+    """レジストリにある設定の値（ないときは None）"""
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, PREFERENCES_KEY) as key:
+        try:
+            return winreg.QueryValueEx(key, name)[0]
+        except FileNotFoundError:
+            return None
 
 
 def unexpected_warnings(log: Path, expected: list[str]) -> list[str]:

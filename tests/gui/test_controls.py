@@ -153,3 +153,101 @@ def test_configured_values_are_used(launch, configure, media_dir):
 def test_out_of_range_volume_is_clamped(launch, configure, media_dir, volume, shown):
     configure({"audio": {"volume": volume}})
     assert launch(media.make_movie(media_dir / "a.mp4", 8)).status().volume == shown
+
+
+def test_click_on_seekbar_moves_there(launch, media_dir):
+    """BAR-1"""
+    app = launch(media.make_movie(media_dir / "a.mp4", 20))
+    app.drag_slider([0.6])
+    wait_until(lambda: 0.58 < app.position_ratio() < 0.75, 3, "クリックした位置への移動")
+    assert app.is_playing()
+
+
+def test_drag_pauses_and_shows_frame_under_pointer(launch, media_dir):
+    """BAR-2"""
+    app = launch(media.make_movie(media_dir / "a.mp4", 20))
+    app.drag_slider([0.2, 0.3, 0.5], release=False)
+    assert settled_frame(app) == pytest.approx(0.5 * 20 * media.FRAME_RATE, abs=4)
+    assert not app.is_playing()
+    app.drag_slider([0.5, 0.5])
+
+
+def test_pointer_on_seekbar_shows_time(launch, media_dir):
+    """BAR-4"""
+    app = launch(media.make_tone(media_dir / "a.wav", 60))
+    pause(app)
+    app.drag_slider([0.4, 0.5], release=False)
+    times = wait_until(lambda: [
+        label.CurrentName for window in app.windows() if window.handle != app.main_window
+        for label in app.elements("QLabel", window.handle) if label.CurrentName
+    ], 5, "時刻の表示")
+    app.drag_slider([0.5, 0.5])
+    assert times in (["00:00:29"], ["00:00:30"])
+
+
+def test_video_without_audio_shows_center_line(launch, media_dir, shoot):
+    """BAR-7（音声なし）"""
+    app = launch(media.make_silent_movie(media_dir / "a.mkv", 20, "30"))
+    app.click_button(1)
+    time.sleep(1)
+    assert media.has_center_line(app.capture_slider())
+    shoot(app, "center-line")
+
+
+def test_waveform_is_not_center_line(launch, media_dir):
+    """BAR-6"""
+    app = launch(media.make_tone(media_dir / "a.wav", 20))
+    app.click_button(1)
+    time.sleep(2)
+    assert not media.has_center_line(app.capture_slider())
+
+
+def test_neighbors_follow_natural_order(launch, media_dir):
+    """OPN-8、OPN-9"""
+    names = ["file1.wav", "File2.wav", "file10.wav"]
+    for name in names:
+        media.make_tone(media_dir / name, 8)
+    (media_dir / "file3.txt").touch()
+    app = launch(media_dir / names[0])
+    for name in names[1:]:
+        app.press("right", "alt")
+        app.wait_loaded(name)
+    app.press("left", "alt")
+    app.wait_loaded(names[1])
+
+
+def is_compact(app) -> bool:
+    """映像の領域を省いた、音声用の画面か"""
+    return app.logical_height() < 200
+
+
+def test_audio_extension_hides_video(launch, media_dir):
+    """OPN-13"""
+    source = media_dir / "a.mp3"
+    media.ffmpeg(*media.video_input(8), *media.tone_input(8), *media.H264, "-c:a", "aac", "-f", "mp4", source)
+    assert is_compact(launch(source))
+
+
+@pytest.mark.parametrize("name", ["audio.mkv", "cover.mp4"])
+def test_video_extension_without_video_is_audio(launch, media_dir, name):
+    """OPN-14"""
+    source = media_dir / name
+    if name == "audio.mkv":
+        media.make_tone(source, 8, "-c:a", "aac")
+    else:
+        cover = media_dir / "cover.jpg"
+        media.ffmpeg("-f", "lavfi", "-i", "color=red:s=320x320", "-frames:v", "1", cover)
+        sound = media.make_tone(media_dir / "sound.m4a", 8, "-c:a", "aac")
+        media.ffmpeg("-i", sound, "-i", cover, "-map", "0", "-map", "1", "-c", "copy",
+                     "-disposition:v", "attached_pic", source)
+        assert media.duration_of(source) > 7
+    assert is_compact(launch(source))
+
+
+def test_file_dialog_opens_unlisted_extension(launch, media_dir):
+    """OPN-5、OPN-20"""
+    app = launch(media.make_movie(media_dir / "a.mp4", 20))
+    source = media.make_movie(media_dir / "b.m4v", 20)
+    app.choose_menu("ファイルを開く")
+    app.enter_file_name("メディアファイルを開く", source)
+    app.wait_loaded(source.name)

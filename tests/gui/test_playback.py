@@ -245,3 +245,96 @@ def test_survives_rapid_operations(launch, media_dir):
     if not app.is_playing():
         app.press("space")
     wait_until(app.is_playing, 5, "連続操作の後の再生")
+
+
+def test_seek_stays_within_file(launch, media_dir):
+    """PLY-6、PLY-9（先頭）"""
+    app = launch(media.make_movie(media_dir / "a.mp4", 20))
+    pause(app)
+    app.press("left", "shift")
+    assert settled_frame(app) == 0 and app.position_ratio() == 0
+    app.press("left", "ctrl")
+    assert settled_frame(app) == 0
+    app.press("space")
+    assert app.is_playing()
+
+
+@pytest.mark.parametrize("modifier", [(), ("ctrl",)], ids=["seek", "frame_step"])
+def test_moving_forward_at_end_does_nothing(launch, media_dir, modifier):
+    """PLY-12、PLY-9（末尾）"""
+    app = launch(media.make_movie(media_dir / "a.mp4", 3))
+    wait_until(lambda: app.position_ratio() >= 0.97 and not app.is_playing(), 8, "末尾への到達")
+    position = app.position_ratio()
+    app.press("right", *modifier)
+    time.sleep(0.5)
+    assert app.position_ratio() == position and not app.is_playing()
+    app.press("space")
+    wait_until(lambda: 0 < app.position_ratio() < 0.6, 3, "先頭からの再生")
+
+
+def test_stop_button_returns_to_top_and_clears_range(launch, media_dir):
+    """PLY-13"""
+    app = launch(media.make_movie(media_dir / "a.mp4", 20))
+    app.click_button("【")
+    app.press("right")
+    time.sleep(0.5)
+    app.click_button("】")
+    assert media.red_width(app.capture_slider()) > 0
+    app.click_button(1)
+    wait_until(lambda: app.position_ratio() == 0, 3, "先頭への移動")
+    assert not app.is_playing()
+    assert media.red_width(app.capture_slider()) == 0
+
+
+def test_held_key_toggles_once(launch, configure, media_dir):
+    """PLY-15"""
+    configure({"audio": {"volume": 0.5}})
+    app = launch(media.make_silent_movie(media_dir / "a.mkv", 20, "30"))
+    app.press("s", repeats=5)
+    app.press("c", repeats=5)
+    time.sleep(0.3)
+    assert (app.status().subtitle, app.status().clarity) == ("N/A", "ON")
+    app.press("space", repeats=5)
+    time.sleep(0.3)
+    assert not app.is_playing()
+    app.press("g", repeats=5)
+    time.sleep(0.3)
+    assert app.status().volume == 100
+
+
+@pytest.mark.parametrize(("speed", "key", "limit"), [(3.95, "up", 4.0), (0.1, "down", 0.05)])
+def test_speed_stays_within_limits(launch, configure, media_dir, speed, key, limit):
+    """SPD-2"""
+    configure({"playback": {"speed": speed}})
+    app = launch(media.make_tone(media_dir / "a.wav", 40))
+    for _ in range(3):
+        app.press(key, "ctrl")
+    assert app.status().speed == limit
+
+
+def test_volume_and_clarity_are_kept_on_next_file(launch, media_dir):
+    """SPD-7（音量）、CLR-5"""
+    app = launch(media.make_movie(media_dir / "1.mp4", 20))
+    media.make_movie(media_dir / "2.mp4", 20)
+    app.press("down")
+    app.press("c")
+    app.press("right", "alt")
+    app.wait_loaded("2.mp4")
+    assert (app.status().volume, app.status().clarity) == (95, "ON")
+
+
+def test_reset_keeps_subtitle_and_starts_over_after_change(launch, configure, media_dir):
+    """SPD-10、SPD-11"""
+    configure({"audio": {"volume": 0.5}})
+    app = launch(media.make_silent_movie(media_dir / "a.mkv", 30, "30"))
+    app.press("s")
+    app.press("g")
+    time.sleep(0.3)
+    assert (app.status().volume, app.status().subtitle) == (100, "N/A")
+    app.press("up")
+    app.press("g")
+    time.sleep(0.3)
+    assert app.status().volume == 100, "値が変わらない操作の後の G が起動時の値へ戻した"
+    app.press("g")
+    time.sleep(0.3)
+    assert app.status().volume == 50

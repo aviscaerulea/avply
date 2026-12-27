@@ -46,6 +46,11 @@ user32.SetWindowPos.argtypes = [
 user32.ScreenToClient.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
 user32.ChildWindowFromPointEx.argtypes = [wintypes.HWND, wintypes.POINT, wintypes.UINT]
 user32.ChildWindowFromPointEx.restype = wintypes.HWND
+user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.GetDlgItem.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.GetDlgItem.restype = wintypes.HWND
+user32.ShowWindowAsync.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.IsWindowVisible.argtypes = [wintypes.HWND]
 user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
@@ -63,11 +68,14 @@ gdi32.GetDIBits.argtypes = [
 ]
 
 WM_NULL = 0x0000
+WM_SETTEXT = 0x000C
 WM_CLOSE = 0x0010
+WM_SIZING = 0x0214
 WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
 WM_SYSKEYDOWN = 0x0104
 WM_SYSKEYUP = 0x0105
+WM_COMMAND = 0x0111
 WM_MOUSEMOVE = 0x0200
 WM_LBUTTONDOWN = 0x0201
 WM_LBUTTONUP = 0x0202
@@ -77,12 +85,18 @@ WM_MOUSEWHEEL = 0x020A
 MK_LBUTTON = 0x0001
 MK_RBUTTON = 0x0002
 WHEEL_DELTA = 120
+FILE_NAME_BOX = 0x047C
+IDOK = 1
 CWP_SKIPINVISIBLE = 0x0001
 QT_CLICK_DELAY = 0.2
 PW_RENDERFULLCONTENT = 2
+SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
 SWP_NOZORDER = 0x0004
 SWP_NOACTIVATE = 0x0010
+
+SW_MAXIMIZE = 3
+SW_MINIMIZE = 6
 
 VIRTUAL_KEYS = {
     "space": 0x20, "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
@@ -157,17 +171,19 @@ class AvplyApp:
     """起動した avply.exe 1 つの操作窓口
 
     exe を media 付きで起動し、メインウィンドウが現れるまで待つ。
+    variables は、起動するプロセスにだけ足す環境変数を表す。
     """
 
-    def __init__(self, exe: Path, media: Path | None, work_dir: Path):
+    def __init__(self, exe: Path, media: Path | None, work_dir: Path, variables: dict[str, str] | None = None):
         self.exe = exe
+        self.closed = False
         self.work_dir = work_dir
         self._automation = comtypes.client.CreateObject(
             uiac.CUIAutomation, interface=uiac.IUIAutomation
         )
         environment = os.environ | {
             "TEMP": str(work_dir), "TMP": str(work_dir), "AVPLY_STARTUP_TRACE": "1",
-        }
+        } | (variables or {})
         arguments = [str(exe)] + ([str(media)] if media else [])
         self.process = subprocess.Popen(arguments, cwd=work_dir, env=environment)
         self._watchdog = threading.Timer(RUN_LIMIT_SECONDS, self._kill_overdue)
@@ -253,6 +269,33 @@ class AvplyApp:
         _, top, _, bottom = window_rect(self.main_window)
         return (bottom - top) * STANDARD_DPI / user32.GetDpiForWindow(self.main_window)
 
+    def scale(self) -> float:
+        """表示倍率（100% を 1 とする）"""
+        return user32.GetDpiForWindow(self.main_window) / STANDARD_DPI
+
+    def client_size(self) -> tuple[float, float]:
+        """表示倍率 100% に換算した、枠を除くウィンドウの幅と高さ"""
+        rect = wintypes.RECT()
+        user32.GetClientRect(self.main_window, ctypes.byref(rect))
+        return rect.right / self.scale(), rect.bottom / self.scale()
+
+    def move_to(self, x: int, y: int) -> None:
+        """メインウィンドウの左上の移動"""
+        user32.SetWindowPos(self.main_window, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
+        time.sleep(0.3)
+
+    def show(self, command: int) -> None:
+        """メインウィンドウの最大化や最小化（SW_MAXIMIZE か SW_MINIMIZE）"""
+        user32.ShowWindowAsync(self.main_window, command)
+        time.sleep(0.5)
+
+    def resized_by_edge(self, edge: int, dx: int, dy: int) -> tuple[int, int]:
+        """端を dx、dy だけドラッグしている間に、avply が決める幅と高さ"""
+        left, top, right, bottom = window_rect(self.main_window)
+        rect = wintypes.RECT(left, top, right + dx, bottom + dy)
+        user32.SendMessageW(self.main_window, WM_SIZING, edge, ctypes.addressof(rect))
+        return rect.right - rect.left, rect.bottom - rect.top
+
     def double_width(self) -> None:
         """メインウィンドウの幅を 2 倍に広げる操作"""
         left, top, right, bottom = window_rect(self.main_window)
@@ -275,10 +318,10 @@ class AvplyApp:
         time.sleep(0.4)
         return self.position_ratio() != before
 
-    def press(self, key: str, *modifiers: str, hold: float = 0.05) -> None:
+    def press(self, key: str, *modifiers: str, hold: float = 0.05, repeats: int = 0) -> None:
         """キーを 1 回押して離す操作
 
-        hold は押した後と離した後に置く待ち時間（秒）。
+        hold は押した後と離した後に置く待ち時間（秒）、repeats は押し続けによる自動の繰り返しの回数。
         """
         virtual_key = VIRTUAL_KEYS[key]
         scan = user32.MapVirtualKeyW(virtual_key, 0) << 16
@@ -288,6 +331,8 @@ class AvplyApp:
         flags |= 0x20000000 if with_alt else 0
         with self._holding(modifiers):
             user32.PostMessageW(self.main_window, down, virtual_key, flags | 1)
+            for _ in range(repeats):
+                user32.PostMessageW(self.main_window, down, virtual_key, flags | 0x40000001)
             time.sleep(hold)
             user32.PostMessageW(self.main_window, up, virtual_key, ctypes.c_int32(flags | 0xC0000001).value)
             if modifiers:
@@ -362,6 +407,10 @@ class AvplyApp:
         invoke(button)
         time.sleep(QT_CLICK_DELAY)
 
+    def button_enabled(self, name: str) -> bool:
+        """メインウィンドウのボタンを押せるか"""
+        return bool(next(b for b in self.elements("QPushButton") if b.CurrentName == name).CurrentIsEnabled)
+
     def drag_slider(self, ratios: list[float], release: bool = True) -> None:
         """シークバーを ratios の順にたどるドラッグ（0 が左端、1 が右端で、範囲の外も指せる）
 
@@ -382,7 +431,48 @@ class AvplyApp:
             self._post_mouse(WM_LBUTTONUP, 0, points[-1])
 
     def choose_menu(self, name: str) -> None:
-        """右クリックメニューの項目の選択"""
+        """右クリックメニューの項目の選択
+
+        UI Automation の実行は、選んだ先でダイアログが開くと閉じるまで戻らないため、クリックで選ぶ。
+        """
+        with self._opened_menu() as (popup, find):
+            rect = find(name).CurrentBoundingRectangle
+            self._click(popup, rect)
+            time.sleep(QT_CLICK_DELAY)
+
+    def toggle_setting(self, name: str) -> None:
+        """右クリックメニューの「設定」にある項目を切り替える操作"""
+        with self._opened_menu() as (popup, find):
+            self._click(popup, find("設定").CurrentBoundingRectangle)
+            submenu = wait_until(
+                lambda: next((w for w in self.windows()
+                              if w.handle not in (self.main_window, popup) and w.title), None),
+                3, "設定のメニューの表示",
+            )
+            self._click(submenu.handle, self._find_item(submenu.handle, name).CurrentBoundingRectangle)
+            time.sleep(QT_CLICK_DELAY)
+
+    def _click(self, window: int, rect) -> None:
+        """ウィンドウ内にある部品の中央を左クリックする操作"""
+        point = self._client_point((rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2, window)
+        for message, buttons in [(WM_MOUSEMOVE, 0), (WM_LBUTTONDOWN, MK_LBUTTON), (WM_LBUTTONUP, 0)]:
+            user32.PostMessageW(window, message, buttons, point)
+
+    def _find_item(self, menu: int, name: str):
+        """開いているメニューの中の項目"""
+        condition = self._automation.CreatePropertyCondition(uiac.UIA_NamePropertyId, name)
+        item = self._automation.ElementFromHandle(menu).FindFirst(uiac.TreeScope_Descendants, condition)
+        assert item, f"メニューに {name} がない"
+        return item
+
+    def menu_item_enabled(self, name: str) -> bool:
+        """右クリックメニューの項目を選べるか"""
+        with self._opened_menu() as (_, find):
+            return bool(find(name).CurrentIsEnabled)
+
+    @contextmanager
+    def _opened_menu(self) -> Iterator[tuple[int, Callable]]:
+        """右クリックメニューを開いた区間（ウィンドウのハンドルと、項目を名前で探す関数を渡す）"""
         rect = self.elements("QStatusBar")[0].CurrentBoundingRectangle
         point = self._client_point(rect.left + 4, rect.top + 4)
         self._post_mouse(WM_MOUSEMOVE, 0, point)
@@ -392,12 +482,7 @@ class AvplyApp:
             lambda: next((w for w in self.windows() if w.handle != self.main_window and w.title), None),
             3, "右クリックメニューの表示",
         )
-        condition = self._automation.CreatePropertyCondition(uiac.UIA_NamePropertyId, name)
-        item = self._automation.ElementFromHandle(popup.handle).FindFirst(
-            uiac.TreeScope_Descendants, condition
-        )
-        assert item, f"メニューに {name} がない"
-        invoke(item)
+        yield popup.handle, lambda name: self._find_item(popup.handle, name)
         user32.PostMessageW(popup.handle, WM_CLOSE, 0, 0)
         wait_until(lambda: popup.handle not in [w.handle for w in self.windows()], 3, "メニューの終了")
 
@@ -440,6 +525,46 @@ class AvplyApp:
         """メインウィンドウ以外に開いているウィンドウの題名"""
         return [w.title for w in self.windows() if w.handle != self.main_window and w.title]
 
+    def wait_dialog(self, title: str, timeout: float = 10) -> int:
+        """題名が title のダイアログが開くまでの待機（ウィンドウのハンドルを返す）"""
+        return wait_until(
+            lambda: next((w for w in self.windows() if w.title == title and w.handle != self.main_window), None),
+            timeout, f"{title} のダイアログの表示",
+        ).handle
+
+    def answer_dialog(self, title: str, button: str) -> None:
+        """ダイアログのボタンを名前の一部で選んで押す操作"""
+        dialog = self.wait_dialog(title)
+        names = {b.CurrentName: b for b in self.elements("QPushButton", dialog)}
+        chosen = next((b for name, b in names.items() if button in name), None)
+        assert chosen, f"{title} に {button} のボタンがない：{list(names)}"
+        invoke(chosen)
+        wait_until(lambda: dialog not in [w.handle for w in self.windows()], 3, f"{title} の終了")
+
+    def enter_file_name(self, title: str, path: Path) -> None:
+        """Windows のファイルを選ぶダイアログで path を選ぶ操作"""
+        dialog = self.wait_dialog(title)
+        name_box = wait_until(lambda: user32.GetDlgItem(dialog, FILE_NAME_BOX), 5, "ファイル名の欄の表示")
+        text = ctypes.create_unicode_buffer(str(path))
+        user32.SendMessageW(name_box, WM_SETTEXT, 0, ctypes.addressof(text))
+        user32.PostMessageW(dialog, WM_COMMAND, IDOK, 0)
+        wait_until(lambda: not self.dialogs(), 5, f"{title} の終了")
+
+    def dismiss_errors(self, title: str, reason: str, timeout: float = 10) -> None:
+        """題名が title で文面に reason を含むダイアログを、続けて開くものも含めて閉じる操作"""
+        dialog = self.wait_dialog(title, timeout)
+        message = "".join(label.CurrentName for label in self.elements("QLabel", dialog))
+        assert reason in message, f"{title} の文面に {reason} がない：{message}"
+        quiet_since = time.monotonic()
+        while time.monotonic() - quiet_since < 1.5:
+            if titles := self.dialogs():
+                assert set(titles) == {title}, f"別のダイアログが開いた：{titles}"
+                for window in self.windows():
+                    if window.title == title and window.handle != self.main_window:
+                        user32.PostMessageW(window.handle, WM_CLOSE, 0, 0)
+                quiet_since = time.monotonic()
+            time.sleep(0.05)
+
     def close_dialogs(self) -> None:
         """メインウィンドウ以外のウィンドウを閉じる操作"""
         for window in self.windows():
@@ -447,18 +572,23 @@ class AvplyApp:
                 user32.PostMessageW(window.handle, WM_CLOSE, 0, 0)
         wait_until(lambda: not self.dialogs(), 3, "ダイアログの終了")
 
-    def close(self) -> int:
+    def close(self) -> None:
         """ウィンドウを閉じて終了を待つ操作
 
-        終了コードを返す。10 秒以内に終わらなければ強制終了して AssertionError を送出する。
+        ダイアログが残っているか、10 秒以内に終わらないか、終了コードが 0 でなければ AssertionError を送出する。
+        10 秒以内に終わらないときは強制終了する。
         """
+        dialogs = self.dialogs()
+        assert not dialogs, f"閉じていないダイアログがある：{dialogs}"
+        self.closed = True
         if self.process.poll() is None:
             user32.PostMessageW(self.main_window, WM_CLOSE, 0, 0)
         try:
-            return self.process.wait(10)
+            exit_code = self.process.wait(10)
         except subprocess.TimeoutExpired:
             self.kill()
             raise AssertionError("閉じる操作から 10 秒以内に avply.exe が終了しない") from None
+        assert exit_code == 0, f"終了コードが 0 でない：{exit_code}"
 
     def kill(self) -> None:
         """このテストが起動したプロセスの強制終了"""
