@@ -32,6 +32,10 @@ constexpr float kMaxGainDb = 40.0f;
 // 旧 3 段階（標準=Moderate / 強=High）を ON/OFF の 2 値へ簡素化した際、副作用の少ない標準相当へ一本化した。
 constexpr auto kNsLevel = webrtc::AudioProcessing::Config::NoiseSuppression::kModerate;
 
+// ON/OFF 切替時の混合の長さ（ms）
+// APM は初期化の約 7ms 後に小さな段差を出すため、それを抑えられる長さにする（実測で 5ms では 20ms の約 3 倍の段差が残る）
+constexpr int kSwitchBlendMs = 20;
+
 } // namespace
 
 // SpeechEnhancer 実装本体
@@ -50,6 +54,12 @@ struct SpeechEnhancer::Impl {
     std::vector<float> inMono;    // ダウンミックス済みで未処理のモノラルサンプル
     std::vector<float> outBuf;    // 処理済み interleaved 出力 FIFO
     qsizetype outRead = 0;
+
+    // ON/OFF 切替時の混合（各 vector は channels 個）
+    std::vector<float> lastPulled; // 最後に取り出したフレーム
+    std::vector<float> blendFrom;  // 混合の起点になる、切替直前の出力フレーム
+    int blendTotal = 0;            // 混合の全フレーム数
+    int blendLeft = 0;             // 混合の残りフレーム数
 
     // ON 用 Config 構築
     // NS / AGC2 / HPF を有効化し、AEC は使わない（再生済み音声のため）。
@@ -116,6 +126,33 @@ struct SpeechEnhancer::Impl {
         outBuf.resize(static_cast<size_t>(remain));
         outRead = 0;
     }
+
+    // 切替時の混合の開始
+    // 次に出力されるサンプルの直前のフレームを起点にする。
+    void startBlend()
+    {
+        if (static_cast<qsizetype>(outBuf.size()) > outRead) {
+            std::copy(outBuf.end() - channels, outBuf.end(), blendFrom.begin());
+        }
+        else {
+            blendFrom = lastPulled;
+        }
+        blendLeft = blendTotal;
+    }
+
+    // 出力 FIFO の begin 以降（今回積んだ分）への混合の適用
+    // 起点の値から新しい音声へ線形に移し、切替の段差を抑える。
+    void applyBlend(size_t begin)
+    {
+        for (size_t i = begin; blendLeft > 0 && i < outBuf.size(); i += static_cast<size_t>(channels)) {
+            const float g = static_cast<float>(blendTotal - blendLeft + 1) / static_cast<float>(blendTotal);
+            for (int c = 0; c < channels; ++c) {
+                float& s = outBuf[i + static_cast<size_t>(c)];
+                s = s * g + blendFrom[static_cast<size_t>(c)] * (1.0f - g);
+            }
+            --blendLeft;
+        }
+    }
 };
 
 // コンストラクタ
@@ -130,6 +167,9 @@ SpeechEnhancer::SpeechEnhancer(int sampleRate, int channels)
     m_impl->monoConfig = webrtc::StreamConfig(sampleRate, 1);
     m_impl->monoFrame.resize(static_cast<size_t>(m_impl->frameSize));
     m_impl->monoFrameOut.resize(static_cast<size_t>(m_impl->frameSize));
+    m_impl->lastPulled.resize(static_cast<size_t>(channels), 0.0f);
+    m_impl->blendFrom.resize(static_cast<size_t>(channels), 0.0f);
+    m_impl->blendTotal = sampleRate * kSwitchBlendMs / 1000;
 
     m_impl->apm = webrtc::AudioProcessingBuilder().Create();
     if (!m_impl->apm) {
@@ -161,8 +201,10 @@ void SpeechEnhancer::setEnabled(bool enabled)
     }
     // ON → OFF 遷移では outBuf を意図的にクリアしない（OFF → ON と非対称）。
     // 残量は正しい時系列の処理済みサンプルで、破棄すると FIFO 残量分（最大数十 ms）の
-    // 音声欠落そのものが不連続音源になる。処理済み → 素通しの繋ぎ目はサンプル列として
-    // 連続しており、音質・音量の変化は ON/OFF 操作の期待動作の範囲に収まる
+    // 音声欠落そのものが不連続音源になる。
+    // どちらの向きでも繋ぎ目で波形が飛ぶため、直前の出力から新しい音声へ混合して段差を抑える。
+    // 音質・音量の変化は ON/OFF 操作の期待動作の範囲に収まる
+    m_impl->startBlend();
 }
 
 bool SpeechEnhancer::isEnabled() const
@@ -177,10 +219,12 @@ void SpeechEnhancer::pushInterleaved(const float* in, qsizetype frames)
     if (frames <= 0) {
         return;
     }
+    const size_t begin = m_impl->outBuf.size();
 
     if (!m_impl->enabled || !m_impl->apm) {
         const qsizetype n = frames * m_impl->channels;
         m_impl->outBuf.insert(m_impl->outBuf.end(), in, in + n);
+        m_impl->applyBlend(begin);
         return;
     }
 
@@ -216,6 +260,7 @@ void SpeechEnhancer::pushInterleaved(const float* in, qsizetype frames)
         }
         pos += fs;
     }
+    m_impl->applyBlend(begin);
 
     // 端数（<fs）を次回へ持ち越し
     // 残留は最大 fs-1 サンプルのため erase の先頭詰めコストは無視できる
@@ -237,6 +282,7 @@ qsizetype SpeechEnhancer::pullInterleaved(float* out, qsizetype maxFrames)
     const float* src = m_impl->outBuf.data() + m_impl->outRead;
     std::copy(src, src + n * ch, out);
     m_impl->outRead += n * ch;
+    std::copy(src + (n - 1) * ch, src + n * ch, m_impl->lastPulled.begin());
 
     if (m_impl->outRead >= kOutCompactThreshold) {
         m_impl->compactOut();
@@ -251,10 +297,13 @@ qsizetype SpeechEnhancer::availableFrames() const
 }
 
 // 出力バッファの破棄
+// 呼び出し側は破棄の後を無音から始めるため、混合を打ち切り、起点も無音へ戻す。
 void SpeechEnhancer::discardOutput()
 {
     m_impl->outBuf.clear();
     m_impl->outRead = 0;
+    std::fill(m_impl->lastPulled.begin(), m_impl->lastPulled.end(), 0.0f);
+    m_impl->blendLeft = 0;
 }
 
 // 内部状態クリア
