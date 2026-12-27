@@ -210,9 +210,8 @@ def test_neighbor_file_and_stop_button(launch, media_dir):
 
 def test_audio_only_uses_compact_window(launch, media_dir, shoot):
     app = launch(media.make_tone(media_dir / "a.flac", 12))
-    height = app.windows()[0].height
     shoot(app, "audio")
-    assert height < 200
+    assert app.logical_height() < 200
     assert "flac" in app.status().info and "x" not in app.status().info
 
 

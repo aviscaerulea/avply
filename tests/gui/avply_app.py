@@ -26,6 +26,7 @@ user32 = ctypes.WinDLL("user32", use_last_error=True)
 gdi32 = ctypes.WinDLL("gdi32")
 kernel32 = ctypes.WinDLL("kernel32")
 
+STANDARD_DPI = 96
 PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
 user32.SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)
 
@@ -246,6 +247,11 @@ class AvplyApp:
         """ステータスバーの再生位置の欄の幅"""
         rect = self.elements("QLabel")[2].CurrentBoundingRectangle
         return rect.right - rect.left
+
+    def logical_height(self) -> float:
+        """表示倍率 100% に換算したメインウィンドウの高さ"""
+        _, top, _, bottom = window_rect(self.main_window)
+        return (bottom - top) * STANDARD_DPI / user32.GetDpiForWindow(self.main_window)
 
     def double_width(self) -> None:
         """メインウィンドウの幅を 2 倍に広げる操作"""
