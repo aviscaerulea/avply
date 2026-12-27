@@ -207,6 +207,13 @@ void Encoder::encode(const EncodeParams& params)
         if (outExt == "flac") {
             args << "-c:a" << "flac" << "-strict" << "experimental";
         }
+        // matroska の muxer は字幕の表示の終わりまで尺を延ばすため、表示を区間の終わりで切る。
+        // 単一引用符は、式の中のカンマをフィルタの区切りと解釈させないためのもの
+        if (outExt == "mkv" || outExt == "webm") {
+            args << "-bsf:s"
+                 << QString("setts=duration='min(DURATION,%1/TB-PTS)'")
+                        .arg(QString::number(m_totalDuration, 'f', 3));
+        }
     }
 
     // +faststart は ISOBMFF 系コンテナ専用。それ以外（opus/ogg/mp3/wav 等）に付けると ffmpeg が警告を出す
