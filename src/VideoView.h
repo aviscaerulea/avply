@@ -115,6 +115,10 @@ signals:
     // error は QMediaPlayer::errorString() の内容
     void loadFailed(const QString& error);
 
+    // 映像か音声のトラックを復号できないとき、ソースごとに 1 回だけ emit する
+    // 復号できるほうのトラックの再生は続く。error は QMediaPlayer のエラーの内容
+    void trackUnplayable(const QString& error);
+
     // QQuickView が初回フレームを present したとき 1 回だけ emit する
     // MainWindow が起動時の透明化を解除する契機に使う。
     // 音声拡張子で起動して VideoView が非表示のままの場合は emit されない
@@ -157,6 +161,8 @@ private:
     // 完了時に自動再生を開始し、映像なしならプレビューコンテナを隠す。
     // ロード中は旧ソースの遅延 positionChanged を破棄するゲートも兼ねる
     bool m_primeFirstFrame = false;
+
+    bool m_trackErrorReported = false;
 
     // マウスクリックでの再生トグル許可フラグ
     bool m_interactive = true;

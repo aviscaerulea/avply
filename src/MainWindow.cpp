@@ -172,6 +172,12 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
             this, [this](const QString& error) {
         showLoadError("メディアを再生できませんでした：\n" + error);
     });
+    // シグナルは QMediaPlayer::play() の中から届くため、ダイアログのイベントループを
+    // その中で回さないよう QueuedConnection で受ける
+    connect(m_videoView, &VideoView::trackUnplayable,
+            this, [this](const QString& error) {
+        showPlaybackError("対応していない形式のため、映像か音声を再生できませんでした：\n" + error);
+    }, Qt::QueuedConnection);
     // QQuickView はネイティブ子ウィンドウのため右クリックが MainWindow へ伝搬しない。
     // VideoView から転送されたシグナルでメニューを表示する
     connect(m_videoView, &VideoView::contextMenuRequested,
@@ -1034,6 +1040,11 @@ void MainWindow::onEncoderReleaseFile(const QString& path)
 void MainWindow::showLoadError(const QString& message)
 {
     m_videoView->clear();
+    showPlaybackError(message);
+}
+
+void MainWindow::showPlaybackError(const QString& message)
+{
     // 抑止フラグは直接 false 代入せず旧値へ戻す。
     // 破損ファイル 1 個に対して VideoView::loadFailed 経由と ffprobe コールバック経由が
     // 相前後して発火し得るため、外側ダイアログのネストイベントループ中に本関数が再入する。

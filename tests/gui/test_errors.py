@@ -22,6 +22,7 @@ from conftest import APP_DIR, RESULT_DIR
 from test_playback import pause
 
 LOCKED_BYTES = 200_000
+NO_DECODER = ["No SW decoder found"]
 FFMPEG_WITHOUT_NVENC = "@echo libsvtav1\n@exit /b 0\n"
 
 
@@ -94,13 +95,41 @@ def test_broken_file_shows_error(launch, media_dir, expected_warnings):
     app.wait_loaded(good.name)
 
 
-@pytest.mark.xfail(reason="ログに書くだけで、ダイアログを出さない", raises=AssertionError, strict=True)
-def test_undecodable_codec_shows_error(launch, media_dir, expected_warnings):
-    """OPN-12"""
+def close_playback_error(app) -> None:
+    """再生できないことを伝えるダイアログを 1 つだけ閉じる操作"""
+    dialog = app.wait_dialog("エラー")
+    message = "".join(label.CurrentName for label in app.elements("QLabel", dialog))
+    assert "再生できませんでした" in message, message
+    app.answer_dialog("エラー", "OK")
+
+
+def test_undecodable_video_shows_error_once(launch, media_dir, expected_warnings):
+    """OPN-12（映像）"""
+    expected_warnings += NO_DECODER
     source = media_dir / "a.mp4"
     media.ffmpeg(*media.video_input(4), "-pix_fmt", "yuv422p10le", "-c:v", "liboapv", source)
     app = launch(source, loads=False)
-    app.dismiss_errors("エラー", "再生できませんでした", timeout=5)
+    close_playback_error(app)
+    wait_until(lambda: app.position_ratio() >= 0.97 and not app.is_playing(), 8, "末尾への到達")
+    time.sleep(1)
+    assert not app.dialogs(), "末尾で同じエラーをもう一度出した"
+
+
+def test_undecodable_audio_shows_error_and_keeps_video(launch, media_dir, expected_warnings):
+    """OPN-12（音声）"""
+    expected_warnings += NO_DECODER
+    source = media_dir / "a.mkv"
+    media.ffmpeg(*media.video_input(12), *media.tone_input(12), *media.H264, "-c:a", "flac", source)
+    content = source.read_bytes()
+    assert content.count(b"A_FLAC") == 1
+    source.write_bytes(content.replace(b"A_FLAC", b"A_NONE"))
+    app = launch(source, loads=False)
+    close_playback_error(app)
+    app.wait_loaded(source.name)
+    before = media.frame_number(app.capture_video(media.ASPECT))
+    time.sleep(1)
+    assert app.is_playing()
+    assert media.frame_number(app.capture_video(media.ASPECT)) > before, "映像が止まった"
 
 
 def test_missing_ffmpeg_is_reported_and_disables_output(launch, configure, tools, media_dir):

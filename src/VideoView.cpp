@@ -247,12 +247,16 @@ VideoView::VideoView(QWidget* parent)
         }
     });
 
-    // 再生エラーを avply.log へ記録する
-    // ロード失敗（InvalidMedia）以外の再生中エラーは UI 通知せずログのみ残す
+    // 再生エラーの記録と通知
+    // ロード中のエラーは InvalidMedia への遷移で loadFailed が伝えるため、ここでは記録だけする。
+    // Qt は復号できないトラックを飛ばして再生を続け、末尾に達したときにも同じ FormatError を出す
     connect(m_player, &QMediaPlayer::errorOccurred,
-            this, [](QMediaPlayer::Error error, const QString& errorString) {
+            this, [this](QMediaPlayer::Error error, const QString& errorString) {
         qWarning() << "VideoView: QMediaPlayer error:"
                    << static_cast<int>(error) << errorString;
+        if (error != QMediaPlayer::FormatError || m_primeFirstFrame || m_trackErrorReported) return;
+        m_trackErrorReported = true;
+        emit trackUnplayable(errorString);
     });
 }
 
@@ -299,6 +303,7 @@ void VideoView::setSource(const QString& filePath)
 {
     m_player->stop();
     m_primeFirstFrame = true;
+    m_trackErrorReported = false;
     m_pausingAtEnd = false;
     // ソース切替時に sink の積み残しサンプルと SpeechEnhancer 状態を強制リセットする。
     // forceReset は reset と異なり必ず sink reset()→start() を実行するため、

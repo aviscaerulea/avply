@@ -125,10 +125,11 @@ private:
     bool isFfmpegAvailable() const;
 
     // ロード失敗をユーザへ通知する
-    // 再生をクリアした上でダイアログを出す。表示中のネストイベントループで D&D 等から
-    // loadFile が再入するのを防ぐため m_loadInhibited を立てて囲う
-    // 本関数自体の再入時は旧値を退避・復元し、内側の復帰で外側の抑止が解けないようにする
+    // 再生をクリアした上で showPlaybackError のダイアログを出す
     void showLoadError(const QString& message);
+
+    // 再生を止めずに、ファイルの切り替えを抑止してエラーのダイアログを出す
+    void showPlaybackError(const QString& message);
 
     // 実行中の操作種別。None ならアイドル
     enum class Operation { None, Convert, Trim };
@@ -461,7 +462,7 @@ private:
     // 実行中の操作種別。None ならアイドル
     Operation m_runningOp = Operation::None;
 
-    // ロード失敗ダイアログ表示中の loadFile 再入抑止フラグ（showLoadError の全経路が対象）
+    // 再生エラーのダイアログ表示中の loadFile 再入抑止フラグ（showPlaybackError の全経路が対象）
     // QMessageBox::critical のネストイベントループ中に D&D 等で loadFile が呼ばれても無視する
     bool m_loadInhibited = false;
 
