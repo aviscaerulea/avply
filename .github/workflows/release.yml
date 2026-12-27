@@ -100,6 +100,7 @@ jobs:
           # 静的リンクか DLL で同梱する第三者部品のライセンス文
           New-Item -Path out\Release\licenses -ItemType Directory
           Copy-Item third_party\webrtc-audio-processing\licenses\*.txt out\Release\licenses
+          Copy-Item third_party\qt\licenses\*.txt out\Release\licenses
           Copy-Item out\_deps\soundtouch-src\COPYING.TXT out\Release\licenses\soundtouch.txt
           Copy-Item out\_deps\whisper-src\LICENSE out\Release\licenses\whisper.cpp.txt
           New-Item -Path out\Release\avply.local.toml -ItemType File
