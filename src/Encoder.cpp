@@ -32,8 +32,10 @@ bool canCopySubtitle(const QString& codec, const QString& outExt)
         { "mp4",  { "mov_text", "ttml", "dvd_subtitle" } },
         { "mov",  { "mov_text", "ttml", "eia_608" } },
         { "webm", { "webvtt" } },
+        { "mkv",  { "subrip", "ass", "webvtt", "text", "dvd_subtitle", "dvb_subtitle",
+                    "hdmv_pgs_subtitle", "hdmv_text_subtitle", "arib_caption" } },
     };
-    return outExt == "mkv" || kWritableCodecs.value(outExt).contains(codec);
+    return kWritableCodecs.value(outExt).contains(codec);
 }
 
 // 映像を再エンコードせずに書き込める出力形式かの判定
