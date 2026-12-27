@@ -15,7 +15,7 @@ class WhisperEngine;
 // SRT は一時名へ書き終えてから確定するため、書きかけのファイルが命中として扱われることはない。
 // 次回以降は ffmpeg も認識も走らせず、キャッシュから即時に全キューを通知する。
 //
-// キャッシュのキーはメディアの部分ハッシュ（mediaHash）と認識条件（モデル名・言語・prompt）の
+// キャッシュのキーはメディアの部分ハッシュ（mediaHash）と認識条件（モデル名・言語・prompt・指定した音声）の
 // 組で、パス・更新日時に依存しない。同じ動画をコピーしても移動しても再認識しない。
 // 認識条件を含めるのは、モデルや prompt を変えたのに前の認識結果が出続けるのを防ぐためだ。
 //
@@ -35,6 +35,7 @@ public:
         QString language;     // whisper へ渡す言語コード（例：ja）
         QString prompt;       // whisper へ渡す事前文脈（空なら渡さない）
         QString cacheDir;     // SRT キャッシュの置き場（無ければ作る）
+        int audioStreamIndex = -1; // 認識する音声のストリーム番号（ffmpeg の 0:<番号>。-1 は ffmpeg の既定の選択）
     };
 
     explicit SubtitleTranscriber(QObject* parent = nullptr);
@@ -58,7 +59,7 @@ public:
     // 読み出しに失敗したら空文字を返す
     static QString mediaHash(const QString& path);
 
-    // 認識条件（モデル名・言語・prompt）の短いハッシュを返す
+    // 認識条件（モデル名・言語・prompt・指定した音声）の短いハッシュを返す
     // SRT キャッシュのファイル名へ mediaHash と並べて埋め、条件を変えた認識を別物として扱う。
     // モデルはフルパスではなくファイル名で見る。アプリを別の場所へ移してもキャッシュを保つためだ。
     // 代償として、別ディレクトリに置いた同名の別モデルは区別しない。設定でモデルをパス指定して

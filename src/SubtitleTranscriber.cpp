@@ -79,6 +79,10 @@ QString SubtitleTranscriber::recognitionKey(const Params& params)
     hash.addData(QFileInfo(params.modelPath).fileName().toUtf8() + '\n');
     hash.addData(params.language.toUtf8() + '\n');
     hash.addData(params.prompt.toUtf8() + '\n');
+    // 番号の指定がないときは加えず、音声が 1 本のメディアの既存のキャッシュを使い続ける
+    if (params.audioStreamIndex >= 0) {
+        hash.addData(QByteArray::number(params.audioStreamIndex) + '\n');
+    }
     return QString::fromLatin1(hash.result().toHex().left(kRecognitionKeyChars));
 }
 
@@ -141,8 +145,11 @@ void SubtitleTranscriber::startExtract()
     // 生 PCM は時刻を持たず、ffmpeg は既定で空白を詰めるため、無音で埋めて PCM の位置をメディアの時刻に合わせる。
     // ffmpeg は音声のチャンネル数かレートが途中で変わるとフィルタを作り直し、first_pts=0 の無音を入れ直す。
     // 先に 16kHz モノラルへ揃え、ループバックデコーダー（-dec、ffmpeg v7.0 以上）で読み戻してから埋める
-    const QStringList args = {
-        "-y", "-i", m_mediaPath,
+    QStringList args = { "-y", "-i", m_mediaPath };
+    if (m_params.audioStreamIndex >= 0) {
+        args << "-map" << QString("0:%1").arg(m_params.audioStreamIndex);
+    }
+    args << QStringList{
         "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_f32le", "-f", "null", "-",
         "-dec", "0:0",
         "-filter_complex", "[dec:0]aresample=async=1:first_pts=0[a]", "-map", "[a]",
