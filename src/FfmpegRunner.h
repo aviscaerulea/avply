@@ -34,6 +34,9 @@ struct VideoInfo {
     double audioBitrate = 0.0; // 音声ビットレート（bps）
     int audioSampleRate = 0;   // 音声サンプリングレート（Hz）
     int audioChannels = 0;     // 音声チャンネル数
+    // Qt が再生する音声のストリーム番号（ffmpeg の 0:<番号>）。音声がなければ -1。
+    // Qt は default フラグ付きの最初の音声を選び、なければ先頭の音声を選ぶ
+    int playbackAudioIndex = -1;
     QList<StreamInfo> streams; // 映像、カバー画像、音声、字幕のストリーム（ffmpeg が形式を識別できたものだけ）
     bool valid = false;
 
@@ -92,6 +95,7 @@ namespace Ffmpeg {
 
     // 音声波形 PNG を非同期生成する
     // showwavespic フィルタで全長分の波形を 1 枚の PNG に出力する。完了時に callback を呼び出す。
+    // audioStreamIndex は描く音声のストリーム番号（ffmpeg の 0:<番号>）。
     // durationSec はメディアの尺（秒）で、音声のない区間は無音として描く。0 以下なら末尾を補わない。
     // 10 分以上のメディアでは、使用メモリを抑えるため音声を間引いて描く。
     // 失敗時（無音動画・ffmpeg 不在・データ破損以外の入力の読み取りエラーなど）は、出力 PNG を残さず
@@ -104,6 +108,7 @@ namespace Ffmpeg {
     QProcess* generateWaveform(
         const QString& ffmpegPath,
         const QString& inputPath,
+        int audioStreamIndex,
         const QString& outputPath,
         const QSize& size,
         double durationSec,

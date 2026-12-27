@@ -120,11 +120,19 @@ VideoInfo parseProbeJson(const QByteArray& jsonBytes, FfmpegResult& result)
     const QJsonArray streams = root["streams"].toArray();
     bool gotVideo = false;
     bool gotAudio = false;
+    bool gotDefaultAudio = false;
     for (const QJsonValue& v : streams) {
         const QJsonObject s = v.toObject();
         const QString type = s["codec_type"].toString();
         const bool isCover = s["disposition"].toObject()["attached_pic"].toInt() != 0;
         if (const auto stream = parseStream(s, isCover)) info.streams.append(*stream);
+        if (type == "audio") {
+            const bool isDefault = s["disposition"].toObject()["default"].toInt() != 0;
+            if (info.playbackAudioIndex < 0 || (isDefault && !gotDefaultAudio)) {
+                info.playbackAudioIndex = s["index"].toInt();
+            }
+            gotDefaultAudio = gotDefaultAudio || isDefault;
+        }
         if (!gotVideo && type == "video" && !isCover) {
             info.codec = s["codec_name"].toString();
             info.width = s["width"].toInt();
@@ -164,9 +172,9 @@ VideoInfo parseProbeJson(const QByteArray& jsonBytes, FfmpegResult& result)
 }
 
 // 波形 PNG を描くフィルタ列の組み立て
-QString waveformFilter(const QSize& size, double durationSec)
+QString waveformFilter(int audioStreamIndex, const QSize& size, double durationSec)
 {
-    QString filter = QStringLiteral("[0:a]");
+    QString filter = QStringLiteral("[0:%1]").arg(audioStreamIndex);
     const bool thin = durationSec >= kWaveformThinMinSec;
     if (thin) {
         // showwavespic は全サンプルをメモリに溜めてから描くため、長尺では音量の平均を保って間引く。
@@ -320,6 +328,7 @@ QString ffprobePath(const QString& ffmpegPath)
 QProcess* generateWaveform(
     const QString& ffmpegPath,
     const QString& inputPath,
+    int audioStreamIndex,
     const QString& outputPath,
     const QSize& size,
     double durationSec,
@@ -329,7 +338,7 @@ QProcess* generateWaveform(
     const QStringList args = {
         "-y",
         "-i", inputPath,
-        "-lavfi", waveformFilter(size, durationSec),
+        "-lavfi", waveformFilter(audioStreamIndex, size, durationSec),
         "-frames:v", "1",
         outputPath
     };
