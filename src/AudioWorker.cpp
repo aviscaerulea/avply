@@ -502,7 +502,7 @@ void AudioWorker::drainOutput()
         noteLastWritten(outPtr, consumed);
         if (consumed < m_pendingTail.size()) {
             // 一部しか書けなかった分を先頭から除去して保持し、enhancer ドレインは次回まで持ち越す
-            // pendingTail は pre-volume のまま remove するので、次回も最新音量が適用される
+            // pendingTail は pre-volume のまま remove するので、次回は書き込む時点の音量（volumeAfter）が適用される
             m_pendingTail.remove(0, consumed);
             ++m_statsUnderruns;
             return;

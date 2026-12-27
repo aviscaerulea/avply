@@ -185,11 +185,11 @@ private:
     // QAudioSink への partial write 残量バッファ（pre-volume / post-enhancer の状態で保持）
     // sink の bytesFree() 不足で書ききれなかった末尾サンプルを保持し、
     // 次回の drainOutput の冒頭で最優先に書き戻す。サンプル欠落（プチノイズ）を防ぐ。
-    // 音量は書き込み直前に最新値を適用するため、書き込み失敗から書き戻しの間に
+    // 音量は書き込み直前に volumeAfter の値で適用するため、書き込み失敗から書き戻しの間に
     // ユーザが音量を変更しても旧音量のまま出力されることを避ける
     QByteArray   m_pendingTail;
     // 音量適用用の作業バッファ
-    // pre-volume のサンプル列に最新音量を乗じてコピーする一時領域。
+    // pre-volume のサンプル列に volumeAfter の音量を乗じてコピーする一時領域。
     // pendingTail を in-place で書き換えると未書き込み残量が post-volume になり
     // 「次回再書き込み時にさらに音量が変わったら旧値が反映される」連鎖が生じるため別領域で扱う
     QByteArray   m_volumeWork;
