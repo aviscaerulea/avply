@@ -202,9 +202,10 @@ void Encoder::encode(const EncodeParams& params)
     else {
         // ストリームコピー：再エンコードせずキーフレーム単位で切り出す
         args << "-c" << "copy";
-        // flac の muxer は、コピーでは STREAMINFO に元の全長を残すため、可逆のまま圧縮し直す
+        // flac の muxer は、コピーでは STREAMINFO に元の全長を残すため、可逆のまま圧縮し直す。
+        // エンコーダは -strict experimental がないと 32bit を 24bit へ下げる
         if (outExt == "flac") {
-            args << "-c:a" << "flac";
+            args << "-c:a" << "flac" << "-strict" << "experimental";
         }
     }
 
