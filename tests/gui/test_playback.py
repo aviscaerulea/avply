@@ -13,6 +13,10 @@ from conftest import APP_DIR
 SEEK_TOLERANCE_FRAMES = 2
 
 
+class RestartIgnored(AssertionError):
+    """再生操作が効かない既知の不具合"""
+
+
 def shown_frame(app) -> int:
     """画面に映っているフレームの番号"""
     return media.frame_number(app.capture_video(media.ASPECT))
@@ -125,7 +129,9 @@ def test_paused_seek_to_end_then_space_restarts(launch, media_dir):
 
 
 @pytest.mark.parametrize("gap_ms", [
-    pytest.param(0, marks=pytest.mark.xfail(reason="末尾シーク直後の一時停止で次の再生操作が効かない既知の不具合")),
+    pytest.param(0, marks=pytest.mark.xfail(
+        raises=RestartIgnored, reason="末尾シーク直後の一時停止で次の再生操作が効かない既知の不具合",
+    )),
     50,
 ])
 def test_pause_right_after_seek_to_end_then_space_restarts(launch, media_dir, gap_ms):
@@ -136,7 +142,10 @@ def test_pause_right_after_seek_to_end_then_space_restarts(launch, media_dir, ga
     if not app.is_playing():
         assert app.position_ratio() >= 0.97
         app.press("space")
-    wait_until(lambda: 0 < app.position_ratio() < 0.8, 1, "1 回の再生操作で先頭から再生")
+    try:
+        wait_until(lambda: 0 < app.position_ratio() < 0.8, 1, "1 回の再生操作で先頭から再生")
+    except AssertionError as error:
+        raise RestartIgnored(str(error)) from error
     assert app.is_playing()
 
 
