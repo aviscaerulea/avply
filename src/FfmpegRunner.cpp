@@ -115,11 +115,10 @@ VideoInfo parseProbeJson(const QByteArray& jsonBytes, FfmpegResult& result)
     const QJsonObject fmt = root["format"].toObject();
     info.duration = jsonToDouble(fmt["duration"]);
 
-    // 映像・音声ストリームの情報を取得（最初に見つかったものを採用）
+    // 映像・音声ストリームの情報を取得（映像は最初に見つかったもの、音声は Qt が再生するものを採用）
     // カバー画像（attached_pic）は映像とみなさない
     const QJsonArray streams = root["streams"].toArray();
     bool gotVideo = false;
-    bool gotAudio = false;
     bool gotDefaultAudio = false;
     for (const QJsonValue& v : streams) {
         const QJsonObject s = v.toObject();
@@ -131,6 +130,10 @@ VideoInfo parseProbeJson(const QByteArray& jsonBytes, FfmpegResult& result)
             const bool isDefault = s["disposition"].toObject()["default"].toInt() != 0;
             if (info.playbackAudioIndex < 0 || (isDefault && !gotDefaultAudio)) {
                 info.playbackAudioIndex = s["index"].toInt();
+                info.audioCodec = s["codec_name"].toString();
+                info.audioBitrate = jsonToDouble(s["bit_rate"]);
+                info.audioSampleRate = jsonToInt(s["sample_rate"]);
+                info.audioChannels = jsonToInt(s["channels"]);
             }
             gotDefaultAudio = gotDefaultAudio || isDefault;
         }
@@ -157,13 +160,6 @@ VideoInfo parseProbeJson(const QByteArray& jsonBytes, FfmpegResult& result)
                 info.videoDuration = info.duration;
             }
             gotVideo = true;
-        }
-        else if (!gotAudio && type == "audio") {
-            info.audioCodec = s["codec_name"].toString();
-            info.audioBitrate = jsonToDouble(s["bit_rate"]);
-            info.audioSampleRate = jsonToInt(s["sample_rate"]);
-            info.audioChannels = jsonToInt(s["channels"]);
-            gotAudio = true;
         }
     }
 

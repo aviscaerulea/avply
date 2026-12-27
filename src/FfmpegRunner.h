@@ -30,10 +30,10 @@ struct VideoInfo {
     QString codec;             // 映像コーデック名（例: av1, h264）
     bool isRgb = false;        // 映像の画素形式が RGB 系（パレットを含む）か
     double videoBitrate = 0.0; // 映像ビットレート（bps）
-    QString audioCodec;        // 音声コーデック名（例: aac, opus）
-    double audioBitrate = 0.0; // 音声ビットレート（bps）
-    int audioSampleRate = 0;   // 音声サンプリングレート（Hz）
-    int audioChannels = 0;     // 音声チャンネル数
+    QString audioCodec;        // 再生する音声のコーデック名（例: aac, opus）
+    double audioBitrate = 0.0; // 再生する音声のビットレート（bps）
+    int audioSampleRate = 0;   // 再生する音声のサンプリングレート（Hz）
+    int audioChannels = 0;     // 再生する音声のチャンネル数
     // Qt が再生する音声のストリーム番号（ffmpeg の 0:<番号>）。音声がなければ -1。
     // Qt は default フラグ付きの最初の音声を選び、なければ先頭の音声を選ぶ
     int playbackAudioIndex = -1;
@@ -41,7 +41,7 @@ struct VideoInfo {
     QList<StreamInfo> streams; // 映像、カバー画像、音声、字幕のストリーム（ffmpeg が形式を識別できたものだけ）
     bool valid = false;
 
-    // 音声ストリームの有無
+    // 再生する音声があり、ffmpeg がその形式を識別できたか
     // 「音声のみか（映像なしか）」とは別軸の判定。波形生成可否などに使う
     bool hasAudio() const { return !audioCodec.isEmpty(); }
 };
