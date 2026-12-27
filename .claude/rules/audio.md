@@ -85,6 +85,8 @@ Qt 6.10 の `QAudioBufferOutput` は `setPitchCompensation(true)` を無視し�
 
 対策として `AudioWorker` 内で `SoundTouch`（WSOLA アルゴリズム）による時間圧縮を行う。`VideoView::setPlaybackRate` で `m_player->setPlaybackRate(rate)` と同時に `AudioWorker::setPlaybackRate(rate)` を呼び、`SoundTouch::setTempo(rate)` に反映する。`onAudioBuffer` では `putSamples` で投入し `receiveSamples` ループで取り出した後、「音声強調設定」節の DSP チェーン順で sink へ書き込む。出力流量が常に sink 消費レートと均衡するため、rate を上げても sink の受領拒否はほぼ起きない。SoundTouch がピッチも保つ。sink に入り切らない分は `m_pendingTail` と `SpeechEnhancer` の出力 FIFO に残し、次のバッファの到着時か、残りがあるときだけ動く 50ms 周期の排出タイマーで書き足す。低速再生ではバッファの到着間隔が sink の 200ms を超え、到着時の書き込みだけでは音が途切れるためだ。一時停止、シーク、ソース切替、sink 再生成の後は、最初のバッファを受理するまでタイマーから書かない。無音ランプの後に残りを書くと、段差がクリックになるためだ。残りが約 2 秒を超えたら overflow guard が破棄する。
 
+等速以外では、`SoundTouch` が数十 ms の入力を溜めてから出力するため、sink の残量はその分だけプリロール（60ms）より減る。等速へ戻すときは溜まった分を捨てるので、そのまま次のバッファを続けると、残量が戻らず速度の往復のたびに減って音切れになり、繋ぎ目の段差もクリックになる。そこで `AudioWorker::joinRecentInput` が、残量が `kPrerollMs` に届くまでの不足分だけ直近の入力を先に投入し、その先頭 20ms（`kRateBlendMs`）を直前の出力の値から線形に混合する。無音で補うと等速へ戻すたびに最大約 60ms の音切れになるため、実際の音声で補う。残量が足りているとき（低速再生で sink が埋まった後など）は混合だけを行い、遅れは減らさない。
+
 `SoundTouch` は CMake FetchContent で `v2.4.0`（LGPL）を取り込む。`SOUNDTOUCH_DLL=OFF` / `INTEGER_SAMPLES=OFF`（float 入出力）/ `SOUNDSTRETCH=OFF`（CLI 不要）で構成する。
 
 副次的な負荷軽減策も併用している。

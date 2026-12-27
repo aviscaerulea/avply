@@ -163,6 +163,18 @@ private:
     // 排出タイマーの満了処理
     void onDrainTimer();
 
+    // 未再生の音声がプリロールの長さに足りないフレーム数
+    qsizetype prerollShortageFrames() const;
+
+    // SpeechEnhancer への投入と、最後に渡したフレームの記録
+    void pushToEnhancer(const float* in, qsizetype frames);
+
+    // 直近の入力の記録（プリロールの長さまで）
+    void rememberInput(const float* in, qsizetype frames);
+
+    // 等速へ戻した直後に投入する、直前の出力から途切れない音声の組み立て
+    QByteArray joinRecentInput(const float* in, qsizetype frames) const;
+
     QAudioFormat m_format;
     // 音声強調 DSP（WebRTC APM ラッパ）
     // APM は ApplyConfig / ProcessStream / Initialize を同一スレッドから呼ぶ前提のため、
@@ -218,6 +230,8 @@ private:
     // APM の AGC ゲインがそれを可聴なプチノイズへ増幅するため等速では経路ごと外す。
     // 経路切替（bypass の ON/OFF）を検知して SoundTouch 内の旧残量を破棄するために保持する
     bool         m_bypassActive = false;
+    QByteArray   m_recentInput;
+    std::vector<float> m_lastPushed;
     // 1 秒集計の診断ログ用カウンタ群
     // function-local static にすると reset() / シーク跨ぎで初期化されず、
     // リセット直後の集計窓が 1 秒超 / 未満となり診断ログの誤読を招くためメンバ化する

@@ -44,6 +44,7 @@ constexpr int kDrainTailMarginMs = 20;
 constexpr int kDrainPollMs = 5;
 // 低速再生で sink に入り切らない残りを書き足す周期（ms）。sink の 200ms より十分に短くする
 constexpr int kDrainIntervalMs = 50;
+constexpr int kRateBlendMs = 20;
 
 // ランプ長をフレーム数へ換算する
 static qsizetype rampFrames(const QAudioFormat& format)
@@ -55,6 +56,7 @@ AudioWorker::AudioWorker(const QAudioFormat& format,
                          QObject* parent)
     : QObject(parent)
     , m_format(format)
+    , m_lastPushed(static_cast<size_t>(format.channelCount()), 0.0f)
     , m_lastOut(static_cast<size_t>(format.channelCount()), 0.0f)
 {
     // SpeechEnhancer（APM）の生成は start()（audio thread）で行う。
@@ -150,6 +152,7 @@ void AudioWorker::recoverSink()
     // reset() と同様に破棄して現行デコード位置から鳴らし直す
     if (m_enhancer) m_enhancer->reset();
     if (m_stretch) m_stretch->clear();
+    m_recentInput.clear();
     m_pendingTail.clear();
     m_firstBufferReported = false;
 
@@ -290,8 +293,9 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
     // 後段 APM の AGC ゲインがそれを可聴なプチノイズへ増幅するため、等速では経路ごと外す。
     // バイパスの ON/OFF が切り替わる瞬間に SoundTouch 内の旧 tempo 残量を破棄する。
     // bypass へ入る場合は以後 putSamples しないため残量が宙に浮き、bypass から出る場合も
-    // 残量は旧経路のもので不要。速度変更の瞬間に数十 ms 欠落するが体感されない
+    // 残量は旧経路のもので不要。等速へ戻すときに捨てた分は、joinRecentInput が直近の入力から補う
     const bool bypass = std::abs(pendingRate - 1.0) < 1e-6;
+    const bool returnsToBypass = bypass && !m_bypassActive && !m_recentInput.isEmpty();
     if (bypass != m_bypassActive) {
         m_stretch->clear();
         m_bypassActive = bypass;
@@ -368,8 +372,12 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
     // ステージ 1：raw サンプル（interleaved float）を SpeechEnhancer へ投入する。
     // バイパス時は decoder 出力をそのまま、非バイパス時は SoundTouch で時間圧縮した出力を投入する。
     // SpeechEnhancer は ON なら 10ms フレーム単位に蓄積して APM で処理し、OFF なら素通しで、出力 FIFO へ積む
-    if (bypass) {
-        m_enhancer->pushInterleaved(in, inFrames);
+    if (returnsToBypass) {
+        const QByteArray joined = joinRecentInput(in, inFrames);
+        pushToEnhancer(reinterpret_cast<const float*>(joined.constData()), joined.size() / m_format.bytesPerFrame());
+    }
+    else if (bypass) {
+        pushToEnhancer(in, inFrames);
     }
     else {
         // SoundTouch に入力サンプルを投入し、time-stretched 出力を全量取り出して enhancer へ渡す。
@@ -390,9 +398,10 @@ void AudioWorker::onAudioBuffer(const QAudioBuffer& buf)
         for (;;) {
             const uint received = m_stretch->receiveSamples(recv, kRecvBatchFrames);
             if (received == 0) break;
-            m_enhancer->pushInterleaved(recv, static_cast<qsizetype>(received));
+            pushToEnhancer(recv, static_cast<qsizetype>(received));
         }
     }
+    rememberInput(in, inFrames);
 
     drainOutput();
     updateDrainTimer();
@@ -586,6 +595,47 @@ void AudioWorker::onDrainTimer()
     updateDrainTimer();
 }
 
+qsizetype AudioWorker::prerollShortageFrames() const
+{
+    const qsizetype waitingBytes = m_sink->bufferSize() - m_sink->bytesFree() + m_pendingTail.size();
+    const qsizetype waitingFrames = waitingBytes / m_format.bytesPerFrame() + m_enhancer->availableFrames();
+    return std::max<qsizetype>(0, m_format.framesForDuration(kPrerollMs * 1000) - waitingFrames);
+}
+
+void AudioWorker::pushToEnhancer(const float* in, qsizetype frames)
+{
+    m_enhancer->pushInterleaved(in, frames);
+    const int channels = m_format.channelCount();
+    std::copy(in + (frames - 1) * channels, in + frames * channels, m_lastPushed.begin());
+}
+
+void AudioWorker::rememberInput(const float* in, qsizetype frames)
+{
+    m_recentInput.append(reinterpret_cast<const char*>(in), frames * m_format.bytesPerFrame());
+    const qsizetype excess = m_recentInput.size() - m_format.bytesForDuration(kPrerollMs * 1000);
+    if (excess > 0) m_recentInput.remove(0, excess);
+}
+
+QByteArray AudioWorker::joinRecentInput(const float* in, qsizetype frames) const
+{
+    const int       channels   = m_format.channelCount();
+    const qsizetype frameBytes = m_format.bytesPerFrame();
+    QByteArray joined = m_recentInput.right(prerollShortageFrames() * frameBytes);
+    joined.append(reinterpret_cast<const char*>(in), frames * frameBytes);
+
+    float* samples = reinterpret_cast<float*>(joined.data());
+    const qsizetype blendFrames = std::min<qsizetype>(
+        m_format.framesForDuration(kRateBlendMs * 1000), joined.size() / frameBytes);
+    for (qsizetype i = 0; i < blendFrames; ++i) {
+        const float gain = static_cast<float>(i + 1) / static_cast<float>(blendFrames);
+        for (int c = 0; c < channels; ++c) {
+            float& sample = samples[i * channels + c];
+            sample = sample * gain + m_lastPushed[static_cast<size_t>(c)] * (1.0f - gain);
+        }
+    }
+    return joined;
+}
+
 void AudioWorker::reset(qint64 targetMs)
 {
     // シーク時の DSP 状態リセットと無音ランプの書き込み（方針は AudioWorker.h の宣言コメント）。
@@ -595,6 +645,7 @@ void AudioWorker::reset(qint64 targetMs)
     armFadeIn();
     if (m_enhancer) m_enhancer->reset();
     if (m_stretch) m_stretch->clear();
+    m_recentInput.clear();
     // partial write 残量は旧位置のサンプルのため破棄する。
     // m_workBuf / m_volumeWork はシーク連打中の audio thread malloc/free スパイクを避けるため
     // ここでは解放せず保持する（解放は forceReset でのみ行う）
@@ -635,6 +686,7 @@ void AudioWorker::forceReset()
     // 前ソースのサンプルが WASAPI バッファに残留することを防ぐ
     if (m_enhancer) m_enhancer->reset();
     if (m_stretch) m_stretch->clear();
+    m_recentInput.clear();
     m_workBuf.clear();
     m_volumeWork.clear();
     m_pendingTail.clear();
