@@ -2,7 +2,7 @@
 """回帰テストの準備と後始末
 
 ビルド済みの avply を out/gui-test/app へ写し、テストごとに起動と終了を検査する。
-撮影した画面と結果の一覧は out/gui-test/ に残す。
+撮影した画面とその一覧画像は out/gui-test/ に残す。
 """
 
 import re
