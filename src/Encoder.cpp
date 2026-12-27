@@ -47,9 +47,8 @@ bool isOggFormat(const QString& outExt)
 // 映像を再エンコードせずに書き込める出力形式かの判定
 bool canCopyVideo(const QString& codec, const QString& outExt)
 {
-    // opus の muxer は映像を書けず、ogg の muxer が書ける映像は Theora と VP8 だけ。書けない映像があると出力全体が失敗する
-    if (outExt == "opus") return false;
-    return outExt != "ogg" || codec == "theora" || codec == "vp8";
+    // ogg と opus の muxer が書ける映像は Theora と VP8 だけ。書けない映像があると出力全体が失敗する
+    return !isOggFormat(outExt) || codec == "theora" || codec == "vp8";
 }
 
 // 出力が webm でも matroska の muxer で書く必要があるかの判定

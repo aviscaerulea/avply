@@ -21,6 +21,7 @@ MAKERS = {
     "h264.webm": lambda path: media.make_subtitled_movie(path, MOVIE_SECONDS),
     "video.opus": lambda path: media.make_webm(path, MOVIE_SECONDS, "libvpx-vp9", MOVIE_SECONDS),
     "vp8.ogg": lambda path: media.make_webm(path, MOVIE_SECONDS, "libvpx", 1),
+    "vp8.opus": lambda path: media.make_webm(path, MOVIE_SECONDS, "libvpx", 1),
     "two_audio.opus": lambda path: media.make_two_track_opus(path, MOVIE_SECONDS),
     "32bit.flac": lambda path: media.make_tone(
         path, MOVIE_SECONDS, "-c:a", "flac", "-sample_fmt", "s32",
