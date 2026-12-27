@@ -227,12 +227,11 @@ VideoView::VideoView(QWidget* parent)
             emit loadFailed(m_player->errorString());
             return;
         }
-        // 末尾到達時の pause。Qt が自動で StoppedState へ遷移して位置 0 にリセットするのを
-        // 抑止する。EndOfMedia は確実な末尾検出のため、ffmpeg backend の
+        // 末尾到達時の pause。Qt は終端で StoppedState へ遷移してから EndOfMedia を通知するため、
+        // ここで PausedState へ移し直す。EndOfMedia は確実な末尾検出のため、ffmpeg backend の
         // positionChanged 発火粒度に依存せず未再生区間を残さない。
-        // pause 直後に position を duration へ固定し、シークバー表示を末尾に張り付ける。
-        // backend によっては EndOfMedia 発火時点の内部 position が dur 手前で止まっており、
-        // そのまま pause すると最後の数百 ms 分シークバーが届かない。
+        // 終端で停止した後の pause() は position を 0 へ戻すため、直後に duration へ固定し、
+        // シークバー表示を末尾に張り付ける。
         // 固定した位置が最終フレームの終わりを過ぎると、Qt は一時停止中でも再び終端に達する。
         // 内部 m_player->setPosition は VideoView::setPosition を経由せず m_pausingAtEnd を
         // 維持するため、再 EndOfMedia 発火でも本ブランチは再入せず、StoppedState のまま止まる
