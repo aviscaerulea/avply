@@ -63,6 +63,8 @@ jobs:
 
       - name: Configure CMake
         shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           cmake -S . -B out `
             -G "Visual Studio 18 2026" `
@@ -70,7 +72,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR" `
             -DAVPLY_WHISPER_VULKAN=ON `
-            -DAVPLY_VERSION="${{ steps.version.outputs.version }}"
+            -DAVPLY_VERSION="$env:VERSION"
 
       - name: Build
         shell: pwsh
@@ -110,11 +112,13 @@ jobs:
       # Compress-Archive は空ディレクトリを格納しない場合があるため、空の model/ も確実に入る ZipFile を使う
       - name: Create zip
         shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           [System.IO.Compression.ZipFile]::CreateFromDirectory(
             (Resolve-Path out\Release).Path,
-            (Join-Path (Resolve-Path out).Path "avply-${{ steps.version.outputs.version }}-x64.zip"))
+            (Join-Path (Resolve-Path out).Path "avply-$env:VERSION-x64.zip"))
 
       - name: Upload to release
         env:
