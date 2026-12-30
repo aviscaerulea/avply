@@ -265,6 +265,9 @@ private:
     // 音声強調は永続化しない仕様のため、中立値復元・起動時値復元のいずれでも OFF が正となる
     void applyPlaybackState(qreal rate, qreal vol);
 
+    // 最大化を解いたときに戻る位置の維持
+    void keepRestorePosition();
+
     // 再生状態に応じてウィンドウの最前面表示を切り替える
     // Settings::topmostWhilePlaying が true かつ playing なら topmost、それ以外は解除
     void applyTopmostState();
@@ -293,7 +296,7 @@ private:
     // 保留中のシーク要求があれば、間隔とフレーム到達を待たずに発行する
     // 再生を再開する操作の直前に呼び、古い位置の音声が鳴るのを防ぐ。togglePlayback は一時停止の直後にも呼ぶ
     void issuePendingSeekNow();
-    // 再生と一時停止の切り替え。停止中に末尾へシークしていたときは先頭から再生する。
+    // 再生と一時停止の切り替え。末尾へシークして止まっているときは先頭から再生する。
     // 再生中は一時停止してから、保留中のシークを発行する
     void togglePlayback();
     // 相対シークの起点位置（ms）。保留中のシーク要求があればその目標、無ければ再生位置を返す
@@ -472,6 +475,7 @@ private:
     // 再生を再開する操作では、待たずに最終値を発行する（issuePendingSeekNow）
     QTimer  m_seekTimer;
     QTimer  m_seekFrameTimeout;
+    QTimer  m_endReachTimeout;
     qint64  m_pendingSeekMs = -1;
     bool    m_seekAwaitingFrame = false;
     bool    m_soughtToEnd = false;

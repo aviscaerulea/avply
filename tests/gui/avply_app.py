@@ -97,6 +97,7 @@ SWP_NOACTIVATE = 0x0010
 
 SW_MAXIMIZE = 3
 SW_MINIMIZE = 6
+SW_RESTORE = 9
 
 VIRTUAL_KEYS = {
     "space": 0x20, "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
@@ -285,7 +286,7 @@ class AvplyApp:
         time.sleep(0.3)
 
     def show(self, command: int) -> None:
-        """メインウィンドウの最大化や最小化（SW_MAXIMIZE か SW_MINIMIZE）"""
+        """メインウィンドウの最大化、最小化、元に戻す操作（SW_MAXIMIZE、SW_MINIMIZE、SW_RESTORE）"""
         user32.ShowWindowAsync(self.main_window, command)
         time.sleep(0.5)
 

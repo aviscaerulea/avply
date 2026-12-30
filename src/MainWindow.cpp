@@ -376,6 +376,13 @@ MainWindow::MainWindow(const QString& initialPath, QWidget* parent)
     m_seekTimer.setSingleShot(true);
     m_seekTimer.setInterval(40);
     connect(&m_seekTimer, &QTimer::timeout, this, &MainWindow::flushPendingSeek);
+    // Qt が末尾への到達を通知するのは、末尾へのシークから数十 ms 後だ。
+    // 実際より短い尺を持つファイルでは通知が来ずに再生が続くため、待ちを打ち切る
+    m_endReachTimeout.setSingleShot(true);
+    m_endReachTimeout.setInterval(500);
+    connect(&m_endReachTimeout, &QTimer::timeout, this, [this]() {
+        if (m_videoView->isPlaying()) m_soughtToEnd = false;
+    });
     m_seekFrameTimeout.setSingleShot(true);
     m_seekFrameTimeout.setInterval(1000);
     connect(&m_seekFrameTimeout, &QTimer::timeout, this, [this]() {
@@ -760,9 +767,10 @@ void MainWindow::issueSeek(qint64 ms)
     // Qt は映像の終端以降へのシークで映像フレームを届けず、シーク前の絵が残る
     if (leavesVideo) m_videoView->clearVideoOutput();
     // 実際より短い尺を持つファイルでは、QMediaPlayer が尺を過ぎた再生位置を尺の値で返す。
-    // 停止した位置が末尾かを再生位置からは判定できないため、停止中のシーク先で覚える
+    // 停止した位置が末尾かを再生位置からは判定できないため、シーク先で覚える
     const qint64 mediaEndMs = std::min(m_videoView->duration(), static_cast<qint64>(m_info.duration * 1000.0));
-    m_soughtToEnd = !m_videoView->isPlaying() && mediaEndMs > 0 && ms >= mediaEndMs;
+    m_soughtToEnd = mediaEndMs > 0 && ms >= mediaEndMs;
+    if (m_soughtToEnd) m_endReachTimeout.start();
     m_pendingSeekMs = -1;
     m_seekTimer.start();
     // 音声のみのファイルと、映像の終端以降へのシークでは映像フレームが届かないため、
@@ -791,7 +799,6 @@ void MainWindow::issuePendingSeekNow()
 void MainWindow::togglePlayback()
 {
     if (m_videoView->isPlaying()) {
-        // 保留中のシークが末尾へのものでも issueSeek が停止中のシークとして記録できるよう、先に止める
         m_videoView->togglePlay();
         issuePendingSeekNow();
         return;
@@ -1514,6 +1521,19 @@ void anchorRectByEdge(RECT* r, WPARAM edge, int newW, int newH)
 
 } // namespace
 
+void MainWindow::keepRestorePosition()
+{
+    const HWND hwnd = reinterpret_cast<HWND>(winId());
+    WINDOWPLACEMENT placement{};
+    placement.length = sizeof(placement);
+    if (!GetWindowPlacement(hwnd, &placement)) return;
+    // Qt はこの後、最大化を解いたときの位置を画面座標のまま上書きする。
+    // OS は作業領域の座標として扱うため、タスクバーが上か左にあると、その分ずれた位置へ戻る
+    QTimer::singleShot(0, this, [hwnd, placement]() {
+        if (IsZoomed(hwnd)) SetWindowPlacement(hwnd, &placement);
+    });
+}
+
 bool MainWindow::nativeEvent(const QByteArray& eventType, void* message, qintptr* result)
 {
     // WM_SIZING を捕まえて RECT を直接書き換え、ドラッグ中もアスペクト比を維持する。
@@ -1525,6 +1545,9 @@ bool MainWindow::nativeEvent(const QByteArray& eventType, void* message, qintptr
         return QMainWindow::nativeEvent(eventType, message, result);
     }
     MSG* msg = static_cast<MSG*>(message);
+    if (msg->message == WM_SIZE && msg->wParam == SIZE_MAXIMIZED && (!isMaximized() || isMinimized())) {
+        keepRestorePosition();
+    }
     if (msg->message != WM_SIZING) {
         return QMainWindow::nativeEvent(eventType, message, result);
     }

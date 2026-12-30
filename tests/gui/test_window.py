@@ -10,7 +10,7 @@ from ctypes import wintypes
 import pytest
 
 import media
-from avply_app import SW_MAXIMIZE, user32, window_rect
+from avply_app import SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, user32, wait_until, window_rect
 
 SPI_GETWORKAREA = 0x0030
 DWMWA_EXTENDED_FRAME_BOUNDS = 9
@@ -91,14 +91,25 @@ def test_opening_file_leaves_maximized_state(launch, media_dir):
     assert app.client_size()[0] == pytest.approx(media.WIDTH, abs=1)
 
 
-@pytest.mark.xfail(
-    work_area()[:2] != (0, 0), raises=AssertionError, strict=True,
-    reason="タスクバーが画面の上か左にあると、Qt が最大化のたびに戻り先をその分ずらす",
-)
 def test_opening_file_returns_to_place_before_maximized(launch, media_dir):
     """WIN-6（位置）"""
     app = open_next_while_maximized(launch, media_dir)
     assert window_rect(app.main_window)[:2] == PLACE
+
+
+def test_restore_after_maximized_and_minimized_returns_to_place(launch, media_dir):
+    """最小化を挟んで最大化を解いたときの位置"""
+    app = launch(media.make_movie(media_dir / "a.mp4", 8))
+    app.move_to(*PLACE)
+    app.show(SW_MAXIMIZE)
+    app.show(SW_MINIMIZE)
+    app.show(SW_RESTORE)
+    wait_until(lambda: user32.IsZoomed(app.main_window), 3, "最小化から最大化への復帰")
+    for _ in range(2):
+        app.show(SW_RESTORE)
+        wait_until(lambda: not user32.IsZoomed(app.main_window), 3, "最大化の解除")
+        assert window_rect(app.main_window)[:2] == PLACE
+        app.show(SW_MAXIMIZE)
 
 
 @pytest.mark.parametrize(("edge", "dx", "dy"), [(WMSZ_RIGHT, 320, 0), (WMSZ_BOTTOM, 0, 180)])
